@@ -1,0 +1,16 @@
+# BUILD OUTPUT: MAKE.bat AND MAKE32.bat MAKE ALL OF THESE AGAIN
+bin/
+bin32/
+FRONTEND.H
+*.o
+*.res
+
+# EDITORS AND SYSTEM FILES
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store

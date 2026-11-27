@@ -1,0 +1,1134 @@
+/******************************************************************************\
+# C - USRMNGR                                    #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+/******************************************************************************\
+|* __________________________________________________________________________ *|
+|*|                          USRMNGR (USER MANAGER)                          |*|
+|*|__________________________________________________________________________|*|
+|*|             ________                                                     |*|
+|*| A WINDOWS 7 STYLE MANAGER FOR LOCAL USERS, NTFS PERMISSIONS AND NETWORK  |*|
+|*| SHARES, BUILT ON WEBVIEW-C. THE WINDOW RUNS AS THE SIGNED-IN USER SO     |*|
+|*| FILES CAN BE DRAGGED IN FROM EXPLORER; CHANGES GO THROUGH AN ELEVATED    |*|
+|*| COPY OF THE SAME EXE (SEE MODULES/WORKER.H). THE PAGE IS COMPILED IN     |*|
+|*| FROM frontend\ BY build.bat, SO THE RESULT IS ONE EXE WITH NOTHING NEXT  |*|
+|*| TO IT.                                                                   |*|
+|*|__________________________________________________________________________|*|
+|*'..........................................................................'*|
+|* :                                                                        : *|
+|* :  v [PAGE (JAVASCRIPT)]                                                 : *|
+|* : 1|                                                                     : *|
+|* : 2| await usrmngr.call("accounts.list", {});                            : *|
+|* : 3| await usrmngr.state();                                              : *|
+|* : 4| await usrmngr.elevate();                                            : *|
+|* : 5| await usrmngr.browse("folder", "Pick");                             : *|
+|* : 6| window.webview.send("win:move");                                    : *|
+|* : 7| window.webview.send("win:glass:16,16,1068,688,8");                  : *|
+|* : 8| window.webview.on("dropped", fn);                                   : *|
+|* : 9|                                                                     : *|
+|* :                                                                        : *|
+|* '........................................................................' *|
+\******************************************************************************/
+
+/* **************************** [v] INCLUDES [v] **************************** */
+#include "WEBVIEW/WEBVIEW.H"
+/******* """""""""""""""""""
+ * struct webview;
+ * typedef struct webview2_struct	webview2;
+ * #define WEBVIEW_ON
+ * #define WEBVIEW_OFF
+ * #define WEBVIEW_WINDOW_ALPHA
+ * #define WEBVIEW_WINDOW_GLASS
+ * #define WEBVIEW_CGLASS_BACKDROP
+ * WEBVIEW_API int					webview_init(struct webview *);
+ * WEBVIEW_API int					webview_loop(struct webview *, int);
+ * WEBVIEW_API void					webview_exit(struct webview *);
+ * WEBVIEW_API void					webview_terminate(struct webview *);
+ * WEBVIEW_API int					webview_set_html(
+ * 	struct webview *, const char *
+ * );
+ * WEBVIEW_API int					webview_bind(
+ * 	struct webview *, const char *, webview_bind_fn, void *
+ * );
+ * WEBVIEW_API int					webview_return(
+ * 	struct webview *, const char *, int, const char *
+ * );
+ * WEBVIEW_API void					webview_dispatch(
+ * 	struct webview *, webview_dispatch_fn, void *
+ * );
+ * WEBVIEW_API int					webview_emit(
+ * 	struct webview *, const char *, const char *
+ * );
+ * WEBVIEW_API void					webview_dialog(
+ * 	struct webview *,
+ * 	enum webview_dialog_type,
+ * 	int,
+ * 	const char *,
+ * 	const char *,
+ * 	char *,
+ * 	size_t
+ * );
+ * WEBVIEW_API int					webview_backend(struct webview *);
+ * WEBVIEW_API const char			*webview_glass_blocked(void);
+ * WEBVIEW_API void					webview_set_glass_dark(int);
+ * WEBVIEW_API void					webview_prefer_transparent(int);
+ * WEBVIEW_API int					webview_runtime_transparency_broken(void);
+ * WEBVIEW_API int					webview_window_transparency(
+ * 	struct webview *, int
+ * );
+ * WEBVIEW_API void					webview_window_set_corner_radius(
+ * 	struct webview *, int
+ * );
+ * WEBVIEW_API int					webview_compositor_glass_start(
+ * 	struct webview *, int
+ * );
+ * WEBVIEW_API int					webview_compositor_glass_set(
+ * 	struct webview *, float, float, float
+ * );
+ * WEBVIEW_API int					webview_compositor_glass_rects(
+ * 	struct webview *, const char *
+ * );
+ * WEBVIEW_API const char			*webview_compositor_glass_status(void);
+ * static int						iid_eq(REFIID, const IID *);
+ */
+#include "WEBVIEW/WV_VALUE.H"
+/******* """"""""""""""""""""
+ * typedef struct wv_value	wv_value;
+ * static wv_value			*wv_parse(const char *);
+ * static char				*wv_json(const wv_value *);
+ * static void				wv_free(wv_value *);
+ * static wv_value			*wv_at(const wv_value *, int);
+ * static const char		*wv_string(const wv_value *);
+ */
+#include "MODULES/WORKER.H"
+/******* """"""""""""""""""
+ * typedef struct S_JSON	S_JSON;
+ * static char				G_PROTECTED_SID[256];
+ * static int				G_WORKER_STATE;
+ * static char				G_WORKER_ERROR[512];
+ * static int				WORKER_START(void);
+ * static char				*WORKER_CALL(const char *);
+ * static void				WORKER_STOP(void);
+ * static int				WORKER_MAIN(int, WCHAR **);
+ * static void				WORKER_LOCK(void);
+ * static void				WORKER_UNLOCK(void);
+ * static void				WORKER_PRIVILEGES(void);
+ * static const char		*WORKER_STATE_NAME(void);
+ * static char				*COMMAND_RUN(const char *);
+ * static char				*CURRENT_USER_SID(void);
+ * static int				PROCESS_IS_ELEVATED(void);
+ * static void				JSON_INIT(S_JSON *);
+ * static void				JSON_FREE(S_JSON *);
+ * static void				JSON_KEY(S_JSON *, const char *);
+ * static void				JSON_STRING(S_JSON *, const char *);
+ * static void				JSON_WSTRING(S_JSON *, const WCHAR *);
+ * static void				JSON_BOOL(S_JSON *, int);
+ * static void				JSON_NULL(S_JSON *);
+ * static void				JSON_RAW(S_JSON *, const char *);
+ * static const char		*JSON_TEXT(S_JSON *);
+ */
+#include "MODULES/POPUPS.H"
+/******* """"""""""""""""""
+ * static int	POPUPS_HOOK(
+ * 	struct webview *, ICoreWebView2WebMessageReceivedEventHandler *
+ * );
+ * static int	POPUPS_COMMAND(const char *);
+ */
+#include "MODULES/UPDATER.H"
+/******* """""""""""""""""""
+ * #define UPDATER_FLAG
+ * #define UPDATER_NAME
+ * #define UPDATER_VERSION
+ * int	UPDATER_AT_START(void);
+ * void	UPDATER_CLEAN(int);
+ */
+#include "FRONTEND.H"
+/******* """"""""""""
+ * #define FRONTEND_INDEX_HTML
+ * #define FRONTEND_7_CSS
+ * #define FRONTEND_STYLE_CSS
+ * #define FRONTEND_SCRIPT_JS
+ */
+/* **************************** [^] INCLUDES [^] **************************** */
+
+/* **************************** [v] GLOBALS [v] ***************************** */
+static struct webview			G_WINDOW;
+static int						G_DROP_HOOKED;
+static EventRegistrationToken	G_DROP_TOKEN;
+static int						G_SELF_ELEVATED; /*
+	STARTED "AS ADMINISTRATOR"
+*/
+static int						G_ALPHA; /* THE PAGE DRAWS THE ROUND FRAME */
+static int						G_UPDATED; /*
+	STARTED BY THE UPDATER, JUST NOW
+*/
+/* **************************** [^] GLOBALS [^] ***************************** */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |               DRAG AND DROP FROM EXPLORER                |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+# THE PAGE CALLS chrome.webview.postMessageWithAdditionalObjects(
+#   "usrmngr:drop", event.dataTransfer.files) AND WEBVIEW2 HANDS US THE
+#   FILES WITH THEIR REAL PATHS - SOMETHING A WEB PAGE NEVER SEES.
+# THE THREE INTERFACES CAME AFTER THE SDK HEADERS IN webview\ms.webview2\,
+# SO THEY ARE DECLARED HERE. GUIDS AND METHOD ORDER ARE FROM THE CURRENT
+# WebView2.h (RUNTIME 1.0.1774 OR NEWER).
+*/
+static const GUID G_IID_WEB_MESSAGE_ARGS_2 = {
+	0X06FC7AB7,
+	0XC90C,
+	0X4297,
+	{ 0X93, 0X89, 0X33, 0XCA, 0X01, 0XCF, 0X6D, 0X5E }
+};
+static const GUID G_IID_FILE = {
+	0XF2C19559,
+	0X6BC1,
+	0X4583,
+	{ 0XA7, 0X57, 0X90, 0X02, 0X1B, 0XE9, 0XAF, 0XEC }
+};
+
+typedef struct S_WV2_FILE S_WV2_FILE;
+typedef struct S_WV2_COLLECTION S_WV2_COLLECTION;
+typedef struct S_WV2_MESSAGE_ARGS_2 S_WV2_MESSAGE_ARGS_2;
+
+typedef struct S_WV2_FILE_VTBL
+{
+	HRESULT	(STDMETHODCALLTYPE *QueryInterface)(S_WV2_FILE *, REFIID, void **);
+	ULONG	(STDMETHODCALLTYPE *AddRef)(S_WV2_FILE *);
+	ULONG	(STDMETHODCALLTYPE *Release)(S_WV2_FILE *);
+	HRESULT	(STDMETHODCALLTYPE *get_Path)(S_WV2_FILE *, LPWSTR *);
+}	S_WV2_FILE_VTBL;
+
+struct S_WV2_FILE
+{
+	const S_WV2_FILE_VTBL	*lpVtbl;
+};
+
+typedef struct S_WV2_COLLECTION_VTBL
+{
+	HRESULT	(STDMETHODCALLTYPE *QueryInterface)(
+		S_WV2_COLLECTION *, REFIID, void **
+	);
+	ULONG	(STDMETHODCALLTYPE *AddRef)(S_WV2_COLLECTION *);
+	ULONG	(STDMETHODCALLTYPE *Release)(S_WV2_COLLECTION *);
+	HRESULT	(STDMETHODCALLTYPE *get_Count)(S_WV2_COLLECTION *, UINT32 *);
+	HRESULT	(STDMETHODCALLTYPE *GetValueAtIndex)(
+		S_WV2_COLLECTION *, UINT32, IUnknown **
+	);
+}	S_WV2_COLLECTION_VTBL;
+
+struct S_WV2_COLLECTION
+{
+	const S_WV2_COLLECTION_VTBL	*lpVtbl;
+};
+
+typedef struct S_WV2_MESSAGE_ARGS_2_VTBL
+{
+	HRESULT	(STDMETHODCALLTYPE *QueryInterface)(
+		S_WV2_MESSAGE_ARGS_2 *, REFIID, void **
+	);
+	ULONG	(STDMETHODCALLTYPE *AddRef)(S_WV2_MESSAGE_ARGS_2 *);
+	ULONG	(STDMETHODCALLTYPE *Release)(S_WV2_MESSAGE_ARGS_2 *);
+	HRESULT	(STDMETHODCALLTYPE *get_Source)(S_WV2_MESSAGE_ARGS_2 *, LPWSTR *);
+	HRESULT	(STDMETHODCALLTYPE *get_WebMessageAsJson)(
+		S_WV2_MESSAGE_ARGS_2 *, LPWSTR *
+	);
+	HRESULT	(STDMETHODCALLTYPE *TryGetWebMessageAsString)(
+		S_WV2_MESSAGE_ARGS_2 *, LPWSTR *
+	);
+	HRESULT	(STDMETHODCALLTYPE *get_AdditionalObjects)(
+		S_WV2_MESSAGE_ARGS_2 *, S_WV2_COLLECTION **
+	);
+}	S_WV2_MESSAGE_ARGS_2_VTBL;
+
+struct S_WV2_MESSAGE_ARGS_2
+{
+	const S_WV2_MESSAGE_ARGS_2_VTBL	*lpVtbl;
+};
+
+/* RUNS ON THE UI THREAD AFTER THE EVENT HANDLER HAS RETURNED */
+static void
+	LOCALFUNCTION__EMIT_DROPPED(struct webview *WINDOW, void *ARGUMENT)
+{
+	webview_emit(WINDOW, "dropped", (const char *)ARGUMENT);
+	free(ARGUMENT);
+}
+
+/* THE PATHS OF THE DROPPED FILES AND FOLDERS, AS A JSON ARRAY OF STRINGS */
+static char *
+	LOCALFUNCTION__DROPPED_PATHS(ICoreWebView2WebMessageReceivedEventArgs *ARGS)
+{
+	S_WV2_MESSAGE_ARGS_2	*ARGS_2;
+	S_WV2_COLLECTION		*LIST;
+	IUnknown				*ITEM;
+	S_WV2_FILE				*WV2_FILE;
+	LPWSTR					PATH;
+	UINT32					COUNT;
+	UINT32					INDEX;
+	S_JSON					JSON;
+	char					*TEXT;
+
+	ARGS_2 = NULL;
+	LIST = NULL;
+	COUNT = 0;
+	JSON_INIT(&JSON);
+	JSON_ARRAY_BEGIN(&JSON);
+
+	if (
+		SUCCEEDED(
+			ARGS->lpVtbl->QueryInterface(
+				ARGS, &G_IID_WEB_MESSAGE_ARGS_2, (void **)&ARGS_2
+			)
+		) &&
+		SUCCEEDED(ARGS_2->lpVtbl->get_AdditionalObjects(ARGS_2, &LIST)) &&
+		(LIST != NULL)
+	)
+	{
+		LIST->lpVtbl->get_Count(LIST, &COUNT);
+
+		for (INDEX = 0; INDEX < COUNT; INDEX++)
+		{
+			ITEM = NULL;
+			WV2_FILE = NULL;
+			PATH = NULL;
+
+			if (
+				SUCCEEDED(LIST->lpVtbl->GetValueAtIndex(LIST, INDEX, &ITEM)) &&
+				(ITEM != NULL) &&
+				SUCCEEDED(
+					ITEM->lpVtbl->QueryInterface(
+						ITEM, &G_IID_FILE, (void **)&WV2_FILE
+					)
+				) &&
+				SUCCEEDED(WV2_FILE->lpVtbl->get_Path(WV2_FILE, &PATH)) &&
+				(PATH != NULL)
+			)
+				JSON_WSTRING(&JSON, PATH);
+
+			if (PATH != NULL)
+				CoTaskMemFree(PATH);
+
+			if (WV2_FILE != NULL)
+				WV2_FILE->lpVtbl->Release(WV2_FILE);
+
+			if (ITEM != NULL)
+				ITEM->lpVtbl->Release(ITEM);
+		}
+	}
+
+	JSON_ARRAY_END(&JSON);
+
+	if (LIST != NULL)
+		LIST->lpVtbl->Release(LIST);
+
+	if (ARGS_2 != NULL)
+		ARGS_2->lpVtbl->Release(ARGS_2);
+
+	TEXT = _strdup(JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	return (TEXT);
+}
+
+static HRESULT STDMETHODCALLTYPE
+	LOCALFUNCTION__DROP_INVOKE(
+		ICoreWebView2WebMessageReceivedEventHandler *SELF,
+		ICoreWebView2 *SENDER,
+		ICoreWebView2WebMessageReceivedEventArgs *ARGS
+	)
+{
+	LPWSTR	MESSAGE;
+	char	*PATHS;
+
+	(void)SELF;
+	(void)SENDER;
+	MESSAGE = NULL;
+
+	if (
+		FAILED(ARGS->lpVtbl->TryGetWebMessageAsString(ARGS, &MESSAGE)) ||
+		(MESSAGE == NULL)
+	)
+		return (S_OK);
+
+	if (wcscmp(MESSAGE, L"usrmngr:drop") == 0)
+	{
+		PATHS = LOCALFUNCTION__DROPPED_PATHS(ARGS);
+
+		if (PATHS != NULL)
+			webview_dispatch(&G_WINDOW, &LOCALFUNCTION__EMIT_DROPPED, PATHS);
+	}
+
+	CoTaskMemFree(MESSAGE);
+	return (S_OK);
+}
+
+static HRESULT STDMETHODCALLTYPE
+	LOCALFUNCTION__DROP_QUERY(
+		ICoreWebView2WebMessageReceivedEventHandler *SELF,
+		REFIID IID,
+		void **OBJECT
+	)
+{
+	if (
+		iid_eq(IID, &IID_IUnknown) ||
+		iid_eq(IID, &IID_ICoreWebView2WebMessageReceivedEventHandler)
+	)
+	{
+		*OBJECT = SELF;
+		return (S_OK);
+	}
+
+	*OBJECT = NULL;
+	return (E_NOINTERFACE);
+}
+
+/* ONE STATIC OBJECT THAT LIVES AS LONG AS THE PROGRAM: NO COUNTING NEEDED */
+static ULONG STDMETHODCALLTYPE
+	LOCALFUNCTION__DROP_REF(ICoreWebView2WebMessageReceivedEventHandler *SELF)
+{
+	(void)SELF;
+	return (1);
+}
+
+static ICoreWebView2WebMessageReceivedEventHandlerVtbl G_DROP_VTBL = {
+	&LOCALFUNCTION__DROP_QUERY,
+	&LOCALFUNCTION__DROP_REF,
+	&LOCALFUNCTION__DROP_REF,
+	&LOCALFUNCTION__DROP_INVOKE
+};
+
+static ICoreWebView2WebMessageReceivedEventHandler G_DROP_HANDLER = {
+	&G_DROP_VTBL
+};
+
+/* CALLED FROM THE MESSAGE LOOP UNTIL THE BROWSER EXISTS, THEN ONCE MORE */
+static void
+	LOCALFUNCTION__HOOK_DROP(void)
+{
+	webview2	*EDGE;
+
+	if (G_DROP_HOOKED || (webview_backend(&G_WINDOW) != 1))
+		return ;
+
+	EDGE = G_WINDOW.priv.webview2;
+
+	if ((EDGE == NULL) || (EDGE->webview == NULL))
+		return ;
+
+	if (
+		SUCCEEDED(
+			EDGE->webview->lpVtbl->add_WebMessageReceived(
+				EDGE->webview, &G_DROP_HANDLER, &G_DROP_TOKEN
+			)
+		)
+	)
+		G_DROP_HOOKED = 1;
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |               DRAG AND DROP FROM EXPLORER                |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                  BINDINGS FOR THE PAGE                   |  \\//  */
+/*   \/   #==========================================================#   \/   */
+typedef struct S_CALL
+{
+	struct webview	*WINDOW;
+	char			*SEQ;
+	char			*REQUEST;
+}	S_CALL;
+
+/* WHO RUNS THE COMMANDS, AS THE PAGE NAMES IT */
+static const char *
+	LOCALFUNCTION__WORKER_NAME(void)
+{
+	if (G_SELF_ELEVATED)
+		return ("self");
+
+	return (WORKER_STATE_NAME());
+}
+
+/* ADDS "worker":"..." TO AN ANSWER, SO THE PAGE NOTICES A DEAD WORKER */
+static char *
+	LOCALFUNCTION__WITH_STATE(char *ANSWER)
+{
+	char	*WITH;
+	size_t	SIZE;
+
+	if ((ANSWER == NULL) || (ANSWER[0] != '{'))
+		return (ANSWER);
+
+	SIZE = strlen(ANSWER) + 64;
+	WITH = (char *)malloc(SIZE);
+
+	if (WITH == NULL)
+		return (ANSWER);
+
+	snprintf(
+		WITH,
+		SIZE,
+		"{\"worker\":\"%s\",%s",
+		LOCALFUNCTION__WORKER_NAME(),
+		ANSWER + 1
+	);
+	free(ANSWER);
+	return (WITH);
+}
+
+/*
+# EACH CALL GETS ITS OWN THREAD: SLOW ONES (RESETTING A BIG FOLDER TREE)
+# NEVER FREEZE THE WINDOW. THE WORKER LOCK KEEPS THEM IN ORDER.
+*/
+static DWORD WINAPI
+	LOCALFUNCTION__CALL_THREAD(LPVOID PARAMETER)
+{
+	S_CALL	*CALL;
+	char	*ANSWER;
+
+	CALL = (S_CALL *)PARAMETER;
+	ANSWER = WORKER_CALL(CALL->REQUEST);
+
+	if (ANSWER == NULL)
+	{
+		/* NO WORKER: RUN IT HERE. READING WORKS, MOST CHANGES WILL NOT */
+		WORKER_LOCK();
+		ANSWER = COMMAND_RUN(CALL->REQUEST);
+		WORKER_UNLOCK();
+	}
+
+	ANSWER = LOCALFUNCTION__WITH_STATE(ANSWER);
+	webview_return(
+		CALL->WINDOW,
+		CALL->SEQ,
+		0,
+		TEXT_OR(ANSWER, "{\"ok\":false,\"error\":\"Out of memory\"}")
+	);
+	free(ANSWER);
+	free(CALL->SEQ);
+	free(CALL->REQUEST);
+	free(CALL);
+	return (0);
+}
+
+/* usrmngr.call(command, args) -> Promise OF {ok, error, data, worker} */
+static void
+	LOCALFUNCTION__BIND_CALL(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	wv_value	*LIST;
+	char		*ARGS_TEXT;
+	S_JSON		REQUEST;
+	S_CALL		*CALL;
+	HANDLE		THREAD;
+
+	(void)USERDATA;
+	LIST = wv_parse(ARGUMENTS);
+	ARGS_TEXT = wv_json(wv_at(LIST, 1));
+	JSON_INIT(&REQUEST);
+	JSON_OBJECT_BEGIN(&REQUEST);
+	JSON_KEY(&REQUEST, "cmd");
+	JSON_STRING(&REQUEST, wv_string(wv_at(LIST, 0)));
+	JSON_KEY(&REQUEST, "args");
+
+	if ((ARGS_TEXT != NULL) && (ARGS_TEXT[0] == '{'))
+		JSON_RAW(&REQUEST, ARGS_TEXT);
+	else
+		JSON_RAW(&REQUEST, "{}");
+
+	JSON_OBJECT_END(&REQUEST);
+	free(ARGS_TEXT);
+	wv_free(LIST);
+	CALL = (S_CALL *)malloc(sizeof(S_CALL));
+
+	if (CALL == NULL)
+	{
+		JSON_FREE(&REQUEST);
+		webview_return(
+			WINDOW,
+			SEQ,
+			0,
+			"{\"ok\":false,\"error\":\"Out of memory\"}"
+		);
+		return ;
+	}
+
+	CALL->WINDOW = WINDOW;
+	CALL->SEQ = _strdup(SEQ);
+	CALL->REQUEST = _strdup(JSON_TEXT(&REQUEST));
+	JSON_FREE(&REQUEST);
+	THREAD = CreateThread(NULL, 0, &LOCALFUNCTION__CALL_THREAD, CALL, 0, NULL);
+
+	if (THREAD == NULL)
+	{
+		LOCALFUNCTION__CALL_THREAD(CALL);
+		return ;
+	}
+
+	CloseHandle(THREAD);
+}
+
+/*
+# 1 = THERE IS GLASS BEHIND THE FRAME: THE COMPOSITOR'S PANE (ROUND WINDOW),
+# OR WINDOWS' OWN GLASS (SQUARE WINDOW, WHEN THE RUNTIME HAS NO ALPHA)
+*/
+static int
+	LOCALFUNCTION__GLASS_ON(void)
+{
+	if (!G_ALPHA)
+		return (webview_glass_blocked() == NULL);
+
+	return (strncmp(webview_compositor_glass_status(), "on:", 3) == 0);
+}
+
+/*
+# {"worker", "error", "glass", "alpha", "popups", "drop", "me", "updated",
+# "maximized"}
+*/
+static char *
+	LOCALFUNCTION__STATE_JSON(void)
+{
+	S_JSON	JSON;
+	char	*TEXT;
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "worker");
+	JSON_STRING(&JSON, LOCALFUNCTION__WORKER_NAME());
+	JSON_KEY(&JSON, "error");
+	JSON_STRING(&JSON, G_WORKER_ERROR);
+	JSON_KEY(&JSON, "glass");
+	JSON_BOOL(&JSON, LOCALFUNCTION__GLASS_ON());
+	JSON_KEY(&JSON, "alpha");
+	JSON_BOOL(&JSON, G_ALPHA);
+	JSON_KEY(&JSON, "popups");
+	JSON_BOOL(&JSON, G_ALPHA && G_POPUP_HOOKED);
+	JSON_KEY(&JSON, "drop");
+	JSON_BOOL(&JSON, G_DROP_HOOKED && !G_SELF_ELEVATED);
+	JSON_KEY(&JSON, "me");
+	JSON_STRING(&JSON, G_PROTECTED_SID);
+	JSON_KEY(&JSON, "updated");
+
+	if (G_UPDATED)
+		JSON_STRING(&JSON, UPDATER_NAME " " UPDATER_VERSION);
+	else
+		JSON_NULL(&JSON);
+
+	JSON_KEY(&JSON, "maximized");
+	JSON_BOOL(&JSON, IsZoomed(G_WINDOW.priv.hwnd) != 0);
+	JSON_OBJECT_END(&JSON);
+	TEXT = _strdup(JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	return (TEXT);
+}
+
+static void
+	LOCALFUNCTION__BIND_STATE(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	char	*STATE;
+
+	(void)ARGUMENTS;
+	(void)USERDATA;
+	STATE = LOCALFUNCTION__STATE_JSON();
+	webview_return(WINDOW, SEQ, 0, TEXT_OR(STATE, "null"));
+	free(STATE);
+}
+
+/* WORK THAT SHOWS A DIALOG WAITS UNTIL THE WEBVIEW2 EVENT HAS RETURNED */
+typedef struct S_DEFERRED
+{
+	char	*SEQ;
+	char	*ARGUMENTS;
+}	S_DEFERRED;
+
+static S_DEFERRED *
+	LOCALFUNCTION__DEFER(const char *SEQ, const char *ARGUMENTS)
+{
+	S_DEFERRED	*DEFERRED;
+
+	DEFERRED = (S_DEFERRED *)malloc(sizeof(S_DEFERRED));
+
+	if (DEFERRED != NULL)
+	{
+		DEFERRED->SEQ = _strdup(SEQ);
+		DEFERRED->ARGUMENTS = _strdup(TEXT_OR(ARGUMENTS, "[]"));
+	}
+
+	return (DEFERRED);
+}
+
+static void
+	LOCALFUNCTION__DEFERRED_FREE(S_DEFERRED *DEFERRED)
+{
+	free(DEFERRED->SEQ);
+	free(DEFERRED->ARGUMENTS);
+	free(DEFERRED);
+}
+
+static void
+	LOCALFUNCTION__RUN_ELEVATE(struct webview *WINDOW, void *ARGUMENT)
+{
+	S_DEFERRED	*DEFERRED;
+	char		*STATE;
+
+	DEFERRED = (S_DEFERRED *)ARGUMENT;
+
+	if (!G_SELF_ELEVATED)
+		WORKER_START();
+
+	STATE = LOCALFUNCTION__STATE_JSON();
+	webview_return(WINDOW, DEFERRED->SEQ, 0, TEXT_OR(STATE, "null"));
+	free(STATE);
+	LOCALFUNCTION__DEFERRED_FREE(DEFERRED);
+}
+
+/* usrmngr.elevate() -> THE NEW STATE, AFTER ANOTHER UAC PROMPT */
+static void
+	LOCALFUNCTION__BIND_ELEVATE(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	S_DEFERRED	*DEFERRED;
+
+	(void)USERDATA;
+	DEFERRED = LOCALFUNCTION__DEFER(SEQ, ARGUMENTS);
+
+	if (DEFERRED == NULL)
+	{
+		webview_return(WINDOW, SEQ, 1, "\"Out of memory\"");
+		return ;
+	}
+
+	webview_dispatch(WINDOW, &LOCALFUNCTION__RUN_ELEVATE, DEFERRED);
+}
+
+static void
+	LOCALFUNCTION__RUN_BROWSE(struct webview *WINDOW, void *ARGUMENT)
+{
+	S_DEFERRED	*DEFERRED;
+	wv_value	*LIST;
+	const char	*KIND;
+	const char	*TITLE;
+	char		RESULT[4096];
+	int			FLAGS;
+	S_JSON		JSON;
+
+	DEFERRED = (S_DEFERRED *)ARGUMENT;
+	LIST = wv_parse(DEFERRED->ARGUMENTS);
+	KIND = wv_string(wv_at(LIST, 0));
+	TITLE = wv_string(wv_at(LIST, 1));
+	RESULT[0] = '\0';
+	FLAGS = WEBVIEW_DIALOG_FLAG_FILE;
+
+	if ((KIND != NULL) && (strcmp(KIND, "folder") == 0))
+		FLAGS = WEBVIEW_DIALOG_FLAG_DIRECTORY;
+
+	webview_dialog(
+		WINDOW,
+		WEBVIEW_DIALOG_TYPE_OPEN,
+		FLAGS,
+		TEXT_OR(TITLE, "Open"),
+		NULL,
+		RESULT,
+		sizeof(RESULT)
+	);
+	JSON_INIT(&JSON);
+
+	if (RESULT[0] != '\0')
+		JSON_STRING(&JSON, RESULT);
+	else
+		JSON_NULL(&JSON);
+
+	webview_return(WINDOW, DEFERRED->SEQ, 0, JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	wv_free(LIST);
+	LOCALFUNCTION__DEFERRED_FREE(DEFERRED);
+}
+
+/* usrmngr.browse("file" | "folder", title) -> A PATH, OR null */
+static void
+	LOCALFUNCTION__BIND_BROWSE(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	S_DEFERRED	*DEFERRED;
+
+	(void)USERDATA;
+	DEFERRED = LOCALFUNCTION__DEFER(SEQ, ARGUMENTS);
+
+	if (DEFERRED == NULL)
+	{
+		webview_return(WINDOW, SEQ, 0, "null");
+		return ;
+	}
+
+	webview_dispatch(WINDOW, &LOCALFUNCTION__RUN_BROWSE, DEFERRED);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                  BINDINGS FOR THE PAGE                   |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                   THE FRAMELESS WINDOW                   |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+# THE PAGE DRAWS A WINDOWS 7 TITLE BAR. ON MOUSEDOWN IT SENDS "win:move"
+# (OR "win:size:<HT CODE>" ON AN EDGE) AND WE HAND THE MOUSE TO WINDOWS'
+# OWN MOVE/SIZE LOOP, SO SNAP AND AERO SHAKE STILL WORK. THE SAME WAY AS
+# EXAMPLE 10 OF THE LIBRARY.
+*/
+static void
+	LOCALFUNCTION__BEGIN_MOVE(struct webview *WINDOW, int HIT)
+{
+	POINT	CURSOR;
+	int		BUTTON;
+
+	BUTTON = VK_LBUTTON;
+
+	if (GetSystemMetrics(SM_SWAPBUTTON))
+		BUTTON = VK_RBUTTON;
+
+	if (!(GetAsyncKeyState(BUTTON) & 0X8000))
+		return ;
+
+	GetCursorPos(&CURSOR);
+	ReleaseCapture();
+	SendMessage(
+		WINDOW->priv.hwnd,
+		WM_NCLBUTTONDOWN,
+		(WPARAM)HIT,
+		MAKELPARAM(CURSOR.x, CURSOR.y)
+	);
+}
+
+static void
+	LOCALFUNCTION__SEND_STATE(struct webview *WINDOW)
+{
+	char	*STATE;
+
+	STATE = LOCALFUNCTION__STATE_JSON();
+
+	if (STATE != NULL)
+	{
+		webview_emit(WINDOW, "state", STATE);
+		free(STATE);
+	}
+}
+
+static void
+	LOCALFUNCTION__RUN_COMMAND(struct webview *WINDOW, void *ARGUMENT)
+{
+	char	*COMMAND;
+	HWND	HWND_WINDOW;
+	int		HIT;
+
+	COMMAND = (char *)ARGUMENT;
+	HWND_WINDOW = WINDOW->priv.hwnd;
+
+	if (strcmp(COMMAND, "win:move") == 0)
+		LOCALFUNCTION__BEGIN_MOVE(WINDOW, HTCAPTION);
+	else if (strncmp(COMMAND, "win:size:", 9) == 0)
+	{
+		HIT = atoi(COMMAND + 9);
+
+		if ((HIT >= HTLEFT) && (HIT <= HTBOTTOMRIGHT))
+			LOCALFUNCTION__BEGIN_MOVE(WINDOW, HIT);
+	}
+	else if (strcmp(COMMAND, "win:max") == 0)
+	{
+		if (IsZoomed(HWND_WINDOW))
+			ShowWindow(HWND_WINDOW, SW_RESTORE);
+		else
+			ShowWindow(HWND_WINDOW, SW_MAXIMIZE);
+
+		LOCALFUNCTION__SEND_STATE(WINDOW);
+	}
+	else if (strcmp(COMMAND, "win:min") == 0)
+		ShowWindow(HWND_WINDOW, SW_MINIMIZE);
+	else if (strcmp(COMMAND, "win:state") == 0)
+		LOCALFUNCTION__SEND_STATE(WINDOW);
+	else if (strcmp(COMMAND, "win:close") == 0)
+		webview_terminate(WINDOW);
+	else if (strncmp(COMMAND, "win:glass:", 10) == 0)
+	{
+		/* "x,y,width,height,radius" OF THE FRAME, IN WINDOW PIXELS */
+		if (G_ALPHA)
+			webview_compositor_glass_rects(WINDOW, COMMAND + 10);
+	}
+	else
+		POPUPS_COMMAND(COMMAND);
+
+	free(COMMAND);
+}
+
+/* window.webview.send(...): EVERYTHING THAT IS NOT A BINDING ENDS UP HERE */
+static char *
+	LOCALFUNCTION__ON_MESSAGE(struct webview *WINDOW, const char *ARGUMENT)
+{
+	char	*COPY;
+
+	if (
+		(strncmp(ARGUMENT, "win:", 4) != 0) &&
+		(strncmp(ARGUMENT, "pop:", 4) != 0)
+	)
+	{
+		return (NULL); /* "usrmngr:drop" IS HANDLED BY THE DROP HANDLER */
+	}
+
+	COPY = _strdup(ARGUMENT);
+
+	if (COPY != NULL)
+		webview_dispatch(WINDOW, &LOCALFUNCTION__RUN_COMMAND, COPY);
+
+	return (NULL);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                   THE FRAMELESS WINDOW                   |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                    THE PAGE AND MAIN                     |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/* A NEW STRING: TEXT WITH ITS FIRST MARKER REPLACED BY CONTENT */
+static char *
+	LOCALFUNCTION__REPLACE(
+		const char *TEXT,
+		const char *MARKER,
+		const char *CONTENT
+	)
+{
+	const char	*AT;
+	char		*RESULT;
+	size_t		BEFORE;
+	size_t		SIZE;
+
+	AT = strstr(TEXT, MARKER);
+
+	if (AT == NULL)
+		return (_strdup(TEXT));
+
+	BEFORE = (size_t)(AT - TEXT);
+	SIZE = strlen(TEXT) - strlen(MARKER) + strlen(CONTENT) + 1;
+	RESULT = (char *)malloc(SIZE);
+
+	if (RESULT == NULL)
+		return (NULL);
+
+	memcpy(RESULT, TEXT, BEFORE);
+	memcpy(RESULT + BEFORE, CONTENT, strlen(CONTENT));
+	strcpy(RESULT + BEFORE + strlen(CONTENT), AT + strlen(MARKER));
+	return (RESULT);
+}
+
+/* index.html WITH 7.css, style.css AND script.js PUT IN ITS MARKERS */
+static char *
+	LOCALFUNCTION__BUILD_PAGE(void)
+{
+	char	*STEP_1;
+	char	*STEP_2;
+	char	*STEP_3;
+
+	STEP_1 = LOCALFUNCTION__REPLACE(
+		FRONTEND_INDEX_HTML,
+		"/*@7_CSS@*/",
+		FRONTEND_7_CSS
+	);
+	STEP_2 = NULL;
+	STEP_3 = NULL;
+
+	if (STEP_1 != NULL)
+		STEP_2 = LOCALFUNCTION__REPLACE(
+			STEP_1,
+			"/*@STYLE_CSS@*/",
+			FRONTEND_STYLE_CSS
+		);
+
+	if (STEP_2 != NULL)
+		STEP_3 = LOCALFUNCTION__REPLACE(
+			STEP_2,
+			"/*@SCRIPT_JS@*/",
+			FRONTEND_SCRIPT_JS
+		);
+
+	free(STEP_1);
+	free(STEP_2);
+	return (STEP_3);
+}
+
+int
+	main(void)
+{
+	WCHAR	**ARGV;
+	int		ARGC;
+	int		STATUS;
+	int		UPDATED;
+	int		NO_UPDATE;
+	int		INDEX;
+	char	*ME;
+	char	*PAGE;
+
+	ARGV = CommandLineToArgvW(GetCommandLineW(), &ARGC);
+
+	if ((ARGV != NULL) && (ARGC >= 2) && (wcscmp(ARGV[1], L"--worker") == 0))
+	{
+		STATUS = WORKER_MAIN(ARGC, ARGV);
+		LocalFree(ARGV);
+		return (STATUS);
+	}
+
+	UPDATED = 0;
+	NO_UPDATE = 0;
+
+	for (INDEX = 1; (ARGV != NULL) && (INDEX < ARGC); INDEX++)
+		if (lstrcmpiW(ARGV[INDEX], UPDATER_FLAG) == 0)
+			UPDATED = 1; /* THIS EXE JUST TOOK THE OLD ONE'S PLACE */
+		else if (lstrcmpiW(ARGV[INDEX], L"-noupdate") == 0)
+			NO_UPDATE = 1;
+
+	if (ARGV != NULL)
+		LocalFree(ARGV);
+
+	/*
+	# THE AUTO UPDATER, ONLY HERE: THE NORMAL START, NEVER THE WORKER AND
+	# NEVER WHILE THE WINDOW IS OPEN. RIGHT AFTER AN UPDATE IT DOES NOT LOOK
+	# AGAIN, SO A BROKEN RELEASE CAN NOT GO ROUND. SEE MODULES/UPDATER.H.
+	*/
+	UPDATER_CLEAN(UPDATED);
+
+	if (!UPDATED && !NO_UPDATE && UPDATER_AT_START())
+		return (0); /* THE NEW EXE RUNS NOW */
+
+	G_UPDATED = UPDATED; /* THE PAGE SAYS "UPDATED TO ..." */
+	ME = CURRENT_USER_SID();
+	snprintf(G_PROTECTED_SID, sizeof(G_PROTECTED_SID), "%s", TEXT_OR(ME, ""));
+	free(ME);
+	/*
+	# STARTED "AS ADMINISTRATOR" ALREADY: NO WORKER NEEDED, BUT WINDOWS
+	# WILL NOT LET EXPLORER DROP FILES IN. THE PAGE SAYS SO.
+	*/
+	/* ShellExecuteEx MAY HAND THE UAC LAUNCH TO SHELL EXTENSIONS: COM FIRST */
+	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+	G_SELF_ELEVATED = PROCESS_IS_ELEVATED();
+
+	if (G_SELF_ELEVATED)
+		WORKER_PRIVILEGES();
+	else
+		WORKER_START();
+
+	memset(&G_WINDOW, 0, sizeof(G_WINDOW));
+	G_WINDOW.title = "User Manager";
+	G_WINDOW.width = 1100;
+	G_WINDOW.height = 720;
+	G_WINDOW.resizable = 1;
+	G_WINDOW.external_invoke_cb = &LOCALFUNCTION__ON_MESSAGE;
+	/*
+	# PER PIXEL ALPHA: THE PAGE DRAWS THE WINDOWS 7 FRAME WITH ITS ROUND
+	# CORNERS AND SHADOW, AND THE COMPOSITOR BLURS WHAT IS BEHIND IT. THE
+	# EDGE AROUND THE FRAME IS TRANSPARENT; DRAGGING IT RESIZES THE WINDOW.
+	*/
+	G_WINDOW.window.transparent = WEBVIEW_WINDOW_ALPHA;
+	G_WINDOW.window.frameless = 1;
+	G_WINDOW.window.center = 1;
+	G_WINDOW.window.corner_radius = -1; /* SQUARE: THE PAGE ROUNDS IT */
+	G_WINDOW.browser.accelerator_keys = WEBVIEW_OFF;
+	G_WINDOW.browser.zoom_control = WEBVIEW_OFF;
+	G_WINDOW.browser.status_bar = WEBVIEW_OFF;
+#ifdef USRMNGR_DEBUG /* F12 AND RIGHT CLICK > INSPECT */
+	G_WINDOW.browser.devtools = WEBVIEW_ON;
+#else /* !USRMNGR_DEBUG */
+	G_WINDOW.browser.devtools = WEBVIEW_OFF;
+#endif /* USRMNGR_DEBUG */
+	webview_set_glass_dark(0);
+	webview_prefer_transparent(1);
+	STATUS = webview_init(&G_WINDOW);
+
+	if (STATUS != 0)
+	{
+		if (STATUS == -2)
+			MessageBoxW(
+				NULL,
+				L"This program needs the Microsoft Edge WebView2 Runtime.",
+				L"User Manager",
+				MB_ICONERROR
+			);
+		else
+			MessageBoxW(
+				NULL,
+				L"The window could not be created.",
+				L"User Manager",
+				MB_ICONERROR
+			);
+
+		WORKER_STOP();
+		return (1);
+	}
+
+	G_ALPHA = !webview_runtime_transparency_broken();
+
+	if (G_ALPHA)
+	{
+		webview_compositor_glass_set(&G_WINDOW, 8.0f, 1.25f, 1.0f);
+		webview_compositor_glass_start(&G_WINDOW, WEBVIEW_CGLASS_BACKDROP);
+	}
+	else
+	{
+		/* WEBVIEW2 144 AND 145 PAINT NO ALPHA: WINDOWS' GLASS, SQUARE PAGE */
+		G_WINDOW.window.transparent = WEBVIEW_WINDOW_GLASS;
+		webview_window_transparency(&G_WINDOW, WEBVIEW_WINDOW_GLASS);
+		webview_window_set_corner_radius(&G_WINDOW, 8);
+	}
+
+	webview_bind(&G_WINDOW, "usrmngr.call", &LOCALFUNCTION__BIND_CALL, NULL);
+	webview_bind(&G_WINDOW, "usrmngr.state", &LOCALFUNCTION__BIND_STATE, NULL);
+	webview_bind(
+		&G_WINDOW,
+		"usrmngr.elevate",
+		&LOCALFUNCTION__BIND_ELEVATE,
+		NULL
+	);
+	webview_bind(
+		&G_WINDOW,
+		"usrmngr.browse",
+		&LOCALFUNCTION__BIND_BROWSE,
+		NULL
+	);
+	PAGE = LOCALFUNCTION__BUILD_PAGE();
+	webview_set_html(&G_WINDOW, TEXT_OR(PAGE, "<p>Out of memory</p>"));
+	free(PAGE);
+
+	while (webview_loop(&G_WINDOW, 1) == 0)
+	{
+		LOCALFUNCTION__HOOK_DROP();
+		POPUPS_HOOK(&G_WINDOW, &G_DROP_HANDLER);
+	}
+
+	webview_exit(&G_WINDOW);
+	WORKER_STOP();
+	return (0);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                    THE PAGE AND MAIN                     |  //\\  */
+/* '""""' #==========================================================# '""""' */

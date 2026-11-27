@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<!--#################################-->
+<!--#        Maximum Tension        #-->
+<!--#################################-->
+<!--#\ \ \ \-__\ \ \ \ \ \ __- \ \ \#-->
+<!--# \ : \ \:!1!-_ \ \_-!1!: \ \:\ #-->
+<!--#\ \:: \ \ \ \ \ \ \ \ \ \ \:: \#-->
+<!--# \ :!: \ \:\:: : : \:\ ::::!:\ #-->
+<!--#\ \ :!:: :!:!1:!:!::1:::!!!:\ \#-->
+<!--# \ \::!::!!1001010!:!11!!::\ \ #-->
+<!--#\ \ :!1!!11000000000011!!:\ \ \#-->
+<!--# \ \ ::::!!!1!!1!!!1!!!::\ \ \ #-->
+<!--#\ \ \ \ ::::!::!:::!::::\ \ \ \#-->
+<!--#################################-->
+<!--# . . . Page: index . . . . . . #-->
+<!--# Programmer: Teoman Deniz. . . #-->
+<!--#_______________________________#-->
+<!--#| Copyright | Maximum Tension |#-->
+<!--#|___________|_________________|#-->
+<!--#|   License | MIT             |#-->
+<!--#|___________|_________________|#-->
+<!--#|    Create | 2026/11/27      |#-->
+<!--#|___________|_________________|#-->
+<!--#|    Update | 2026/11/27      |#-->
+<!--#|___________|_________________|#-->
+<!--#################################-->
+<html lang="en">
+ <head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="color-scheme" content="light"/>
+  <title>User Manager</title>
+  <!-- 7.css (MIT, KHANG NGUYEN DUY): THE WINDOWS 7 CONTROLS, UNCHANGED -->
+  <style>/*@7_CSS@*/</style>
+  <!-- THE APP'S OWN LAYOUT ON TOP OF IT -->
+  <style>/*@STYLE_CSS@*/</style>
+ </head>
+ <body id="body">
+  <div class="window active app_window" id="app_window">
+   <!-- THE TITLE BAR: DRAGGING IT MOVES THE WINDOW (SEE win:move IN main.c) -->
+   <div class="title-bar" id="title_bar">
+    <div class="title-bar-text"><span class="app_icon" aria-hidden="true"></span><span id="title_text">User Manager</span></div>
+    <div class="title-bar-controls">
+     <button type="button" aria-label="Minimize" data-win="min"></button>
+     <button type="button" aria-label="Maximize" data-win="max" id="max_button"></button>
+     <button type="button" aria-label="Close" data-win="close"></button>
+    </div>
+   </div>
+   <div class="window-body app_body">
+    <!-- SHOWN WHEN THERE IS NO ADMINISTRATOR HELPER: CHANGES WOULD FAIL -->
+    <div class="info_bar" id="info_bar" hidden>
+     <span class="info_icon" aria-hidden="true"></span>
+     <span id="info_text">Read-only: administrator rights were not given.</span>
+     <button type="button" id="elevate_button">Run as administrator…</button>
+    </div>
+    <menu role="tablist" aria-label="Sections" id="tabs">
+     <button type="button" role="tab" aria-selected="true" aria-controls="tab_users">Users</button>
+     <button type="button" role="tab" aria-controls="tab_permissions">Permissions</button>
+     <button type="button" role="tab" aria-controls="tab_shares">Shares</button>
+    </menu>
+
+    <!-- USERS -->
+    <article role="tabpanel" id="tab_users" class="tab_page">
+     <div class="toolbar">
+      <button type="button" id="user_new">New user…</button>
+      <button type="button" id="user_edit" disabled>Properties…</button>
+      <button type="button" id="user_password" disabled>Set password…</button>
+      <button type="button" id="user_toggle" disabled>Disable</button>
+      <button type="button" id="user_delete" disabled>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" id="users_refresh">Refresh</button>
+     </div>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="users_table">
+       <thead>
+        <tr><th>Name</th><th>Full name</th><th>Description</th><th>Status</th><th>Administrator</th><th>Sign-in screen</th><th>Last logon</th></tr>
+       </thead>
+       <tbody id="users_body"></tbody>
+      </table>
+     </div>
+     <p class="hint">Double-click a user to change it. Their groups, options and sign-in screen visibility are in Properties.</p>
+    </article>
+
+    <!-- PERMISSIONS -->
+    <article role="tabpanel" id="tab_permissions" class="tab_page" hidden>
+     <div class="path_bar">
+      <label for="path_input">Object name:</label>
+      <input type="text" id="path_input" placeholder="Drop a file or folder here, or type a path" spellcheck="false"/>
+      <button type="button" id="path_open">Open</button>
+      <button type="button" id="path_file">File…</button>
+      <button type="button" id="path_folder">Folder…</button>
+     </div>
+     <div class="perm_layout">
+      <aside class="accounts_pane">
+       <p class="pane_title">Group or user names:</p>
+       <div class="searchbox">
+        <input type="search" id="account_search" placeholder="Search" aria-label="Search accounts"/>
+        <button type="button" aria-label="search"></button>
+       </div>
+       <ul role="listbox" class="account_list has-scrollbar" id="account_list" aria-label="Accounts"></ul>
+       <p class="hint">Drag an account onto the permissions list to give it access.</p>
+      </aside>
+      <section class="acl_pane" id="acl_pane">
+       <div class="drop_zone" id="drop_zone">
+        <span class="drop_icon" aria-hidden="true"></span>
+        <p class="drop_title">Drop a file or folder here</p>
+        <p class="hint" id="drop_hint">or use File… / Folder… above</p>
+       </div>
+       <div class="acl_view" id="acl_view" hidden>
+        <div class="acl_head">
+         <span class="object_icon" id="object_icon" aria-hidden="true"></span>
+         <span class="object_path" id="object_path"></span>
+         <span class="spacer"></span>
+         <span>Owner: <b id="owner_name">-</b></span>
+         <button type="button" id="owner_change">Change…</button>
+        </div>
+        <div class="list_box has-scrollbar acl_list" id="acl_list">
+         <table class="list_table" id="acl_table">
+          <thead>
+           <tr><th>Type</th><th>Name</th><th>Permission</th><th>Inherited from</th><th>Applies to</th></tr>
+          </thead>
+          <tbody id="acl_body"></tbody>
+         </table>
+        </div>
+        <div class="toolbar">
+         <button type="button" id="acl_add">Add…</button>
+         <button type="button" id="acl_edit" disabled>Edit…</button>
+         <button type="button" id="acl_remove" disabled>Remove</button>
+         <span class="spacer"></span>
+         <button type="button" id="acl_undo" disabled>Undo last change</button>
+        </div>
+        <div class="acl_options">
+         <input type="checkbox" id="acl_inherit"/>
+         <label for="acl_inherit">Include inheritable permissions from this object's parent</label>
+         <span class="spacer"></span>
+         <button type="button" id="acl_reset">Replace all child permissions…</button>
+        </div>
+       </div>
+      </section>
+     </div>
+    </article>
+
+    <!-- SHARES -->
+    <article role="tabpanel" id="tab_shares" class="tab_page" hidden>
+     <div class="toolbar">
+      <button type="button" id="share_new">Share a folder…</button>
+      <button type="button" id="share_access" disabled>Access…</button>
+      <button type="button" id="share_encrypt" disabled>Encrypt</button>
+      <button type="button" id="share_folder" disabled>Folder permissions</button>
+      <button type="button" id="share_delete" disabled>Stop sharing</button>
+      <span class="spacer"></span>
+      <button type="button" id="shares_refresh">Refresh</button>
+     </div>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="shares_table">
+       <thead>
+        <tr><th>Share name</th><th>Folder</th><th>Who can connect</th><th>Encrypted</th><th>Connected</th></tr>
+       </thead>
+       <tbody id="shares_body"></tbody>
+      </table>
+     </div>
+     <p class="hint">Someone connecting needs both: access to the share here, and permission on the folder (Permissions tab). The firewall is not changed.</p>
+    </article>
+   </div>
+   <div class="status-bar">
+    <p class="status-bar-field" id="status_mode">Starting…</p>
+    <p class="status-bar-field status_text" id="status_text">Ready</p>
+   </div>
+  </div>
+
+  <!-- RESIZING A FRAMELESS WINDOW: THIN STRIPS ALONG THE EDGES -->
+  <div class="edge" data-hit="12"></div>
+  <div class="edge" data-hit="15"></div>
+  <div class="edge" data-hit="10"></div>
+  <div class="edge" data-hit="11"></div>
+  <div class="edge" data-hit="13"></div>
+  <div class="edge" data-hit="14"></div>
+  <div class="edge" data-hit="16"></div>
+  <div class="edge" data-hit="17"></div>
+
+  <!-- DIALOGS ARE BUILT BY script.js INSIDE THIS LAYER -->
+  <div class="modal_layer" id="modal_layer" hidden></div>
+
+  <script>/*@SCRIPT_JS@*/</script>
+ </body>
+</html>

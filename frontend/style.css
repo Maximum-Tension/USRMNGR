@@ -1,0 +1,685 @@
+/******************************************************************************\
+# CSS - style                                    #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** THE PAGE IS THE WHOLE WINDOW, AND THE WINDOW IS TRANSPARENT: THE PAGE DRAWS
+** THE WINDOWS 7 FRAME WITH ITS ROUND CORNERS AND SHADOW, AND THE GLASS PANE
+** BEHIND IT (main.c) BLURS THE DESKTOP. AROUND THE FRAME IS A TRANSPARENT
+** EDGE FOR THE SHADOW, WHERE DRAGGING RESIZES THE WINDOW.
+*/
+
+:root
+{
+	        --edge: 16px; /* THE TRANSPARENT EDGE AROUND THE FRAME */
+	        --grip: 5px; /* HOW FAR INTO THE WINDOW A SIDE RESIZES */
+	      --corner: 8px; /* HOW ROUND THE FRAME IS */
+	 --grip-corner: 12px; /* AND A CORNER */
+	--frame-shadow: 0 2px 12px 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px #FFFA;
+}
+
+/* THE ROUND FRAME. data-alpha IS 0 WHEN THE RUNTIME HAS NO ALPHA (main.c) */
+html[data-alpha="1"]
+{
+	       --grip: calc(var(--edge) + 4px);
+	--grip-corner: calc(var(--edge) + 12px);
+}
+
+[hidden]
+{
+	display: none !important;
+}
+
+html,
+body
+{
+	       font: var(--w7-font);
+	     margin: 0;
+	     height: 100%;
+	   overflow: hidden;
+	 background: transparent;
+	user-select: none;
+}
+
+input,
+textarea,
+.code_line
+{
+	user-select: text;
+}
+
+.app_window
+{
+	           top: 0;
+	          left: 0;
+	         right: 0;
+	        bottom: 0;
+	       display: flex;
+	      position: fixed;
+	    --w7-w-bdr: 0;
+	    box-sizing: border-box;
+	flex-direction: column;
+}
+
+html[data-alpha="1"]:not([data-maximized="1"]) .app_window
+{
+	       top: var(--edge);
+	      left: var(--edge);
+	     right: var(--edge);
+	    bottom: var(--edge);
+	--w7-w-bdr: var(--corner);
+	box-shadow: var(--frame-shadow);
+}
+
+/*
+** --w7-w-bdr IS 7.css'S CORNER: ROUND IN THE TRANSPARENT WINDOW, SQUARE WHEN
+** MAXIMIZED OR WHEN WINDOWS CLIPS THE CORNERS ITSELF (NO ALPHA, main.c)
+*/
+.app_window,
+.app_window:before
+{
+	border-radius: var(--w7-w-bdr);
+}
+
+.app_window > .title-bar
+{
+	border-radius: var(--w7-w-bdr) var(--w7-w-bdr) 0 0;
+}
+
+/* NO GLASS FROM WINDOWS (TRANSPARENCY EFFECTS OFF): A SOLID FRAME */
+.app_window:not(.glass):before
+{
+	opacity: 1;
+}
+
+.title-bar
+{
+	flex-shrink: 0;
+}
+
+.app_icon
+{
+	         width: 16px;
+	        height: 16px;
+	       display: inline-block;
+	    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='10.5' cy='4.5' r='2.5' fill='%237A9CC6'/%3E%3Cpath d='M6 14c0-2.8 2-4.6 4.5-4.6S15 11.2 15 14z' fill='%237A9CC6'/%3E%3Ccircle cx='5.5' cy='5' r='3' fill='%232F6DB5'/%3E%3Cpath d='M0.5 15c0-3.2 2.2-5.3 5-5.3s5 2.1 5 5.3z' fill='%232F6DB5'/%3E%3C/svg%3E") no-repeat center;
+	  margin-right: 6px;
+	vertical-align: -3px;
+}
+
+.app_body
+{
+	          flex: 1;
+	       display: flex;
+	       padding: 8px 8px 0;
+	    min-height: 0;
+	flex-direction: column;
+}
+
+/* THE YELLOW BAR WINDOWS 7 USED FOR "THIS NEEDS ATTENTION" */
+.info_bar
+{
+	          gap: 8px;
+	       border: 1px solid #C9B87A;
+	      display: flex;
+	      padding: 4px 8px;
+	   background: #FFFFE1;
+	  align-items: center;
+	margin-bottom: 8px;
+}
+
+.info_bar #info_text
+{
+	flex: 1;
+}
+
+.info_icon
+{
+	      width: 16px;
+	     height: 16px;
+	 background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1L15 14H1z' fill='%23F4C430' stroke='%23B8860B'/%3E%3Crect x='7.2' y='5' width='1.6' height='5' fill='%23333'/%3E%3Crect x='7.2' y='11' width='1.6' height='1.6' fill='%23333'/%3E%3C/svg%3E") no-repeat center;
+	flex-shrink: 0;
+}
+
+.tab_page
+{
+	           gap: 8px;
+	          flex: 1;
+	       display: flex;
+	    min-height: 0;
+	flex-direction: column;
+}
+
+.toolbar
+{
+	        gap: 6px;
+	    display: flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.spacer
+{
+	flex: 1;
+}
+
+.hint
+{
+	      color: #6D6D6D;
+	     margin: 0;
+	flex-shrink: 0;
+}
+
+.error_text
+{
+	color: #C00000;
+}
+
+/* A LIST VIEW: THE WHITE BOX WITH THE STICKY HEADER */
+.list_box
+{
+	      flex: 1;
+	    border: 1px solid #828790;
+	  overflow: auto;
+	background: #FFF;
+	min-height: 0;
+}
+
+.list_table
+{
+	       width: 100%;
+	      border: 0;
+	table-layout: auto;
+}
+
+.list_table tbody tr:hover:not(.highlighted)
+{
+	background: #E8F4FC;
+}
+
+.list_table tbody tr.dimmed
+{
+	color: #6D6D6D;
+}
+
+.list_table td .account_icon,
+.list_table td .object_icon
+{
+	  margin-right: 4px;
+	vertical-align: -3px;
+}
+
+.list_table .empty_row td
+{
+	     color: #6D6D6D;
+	   padding: 12px 8px;
+	text-align: center;
+}
+
+/* ICONS: PLAIN SHAPES, ONE SVG EACH */
+.account_icon,
+.object_icon
+{
+	      width: 16px;
+	     height: 16px;
+	    display: inline-block;
+	flex-shrink: 0;
+}
+
+.icon_user
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='5' r='3.2' fill='%233D7CC9'/%3E%3Cpath d='M2 15c0-3.6 2.7-6 6-6s6 2.4 6 6z' fill='%233D7CC9'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.icon_group
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='10.5' cy='4.5' r='2.5' fill='%2390B4DD'/%3E%3Cpath d='M6 14c0-2.8 2-4.6 4.5-4.6S15 11.2 15 14z' fill='%2390B4DD'/%3E%3Ccircle cx='5.5' cy='5' r='3' fill='%233D7CC9'/%3E%3Cpath d='M0.5 15c0-3.2 2.2-5.3 5-5.3s5 2.1 5 5.3z' fill='%233D7CC9'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.icon_unknown
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='5' r='3.2' fill='%23A0A0A0'/%3E%3Cpath d='M2 15c0-3.6 2.7-6 6-6s6 2.4 6 6z' fill='%23A0A0A0'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.icon_folder
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h5l1.5 1.5H15V14H1z' fill='%23E8B84A'/%3E%3Cpath d='M1 6h14v8H1z' fill='%23F8D775'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.icon_file
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h7l3 3v11H3z' fill='%23FFF' stroke='%237F8EA3'/%3E%3Cpath d='M10 1v3h3' fill='none' stroke='%237F8EA3'/%3E%3C/svg%3E") no-repeat center;
+}
+
+/* PERMISSIONS */
+.path_bar
+{
+	        gap: 6px;
+	    display: flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.path_bar input
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.perm_layout
+{
+	       gap: 10px;
+	      flex: 1;
+	   display: flex;
+	min-height: 0;
+}
+
+.accounts_pane
+{
+	           gap: 6px;
+	         width: 240px;
+	       display: flex;
+	   flex-shrink: 0;
+	flex-direction: column;
+}
+
+.pane_title
+{
+	margin: 0;
+}
+
+.accounts_pane .searchbox input
+{
+	     width: 100%;
+	box-sizing: border-box;
+}
+
+.account_list
+{
+	      flex: 1;
+	    margin: 0;
+	   padding: 2px;
+	list-style: none;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.account_list li
+{
+	        gap: 6px;
+	     cursor: grab;
+	    display: flex;
+	    padding: 2px 4px;
+	align-items: center;
+	white-space: nowrap;
+}
+
+.account_list li .account_name
+{
+	     overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.account_list li .account_domain
+{
+	color: #6D6D6D;
+}
+
+.acl_pane
+{
+	          flex: 1;
+	       display: flex;
+	     min-width: 0;
+	flex-direction: column;
+}
+
+.drop_zone
+{
+	            gap: 4px;
+	           flex: 1;
+	          color: #4D6185;
+	         border: 2px dashed #A0B4CC;
+	        display: flex;
+	     background: #FFF;
+	    align-items: center;
+	  border-radius: 4px;
+	 flex-direction: column;
+	justify-content: center;
+}
+
+.drop_zone.drag_over,
+.acl_list.drag_over
+{
+	  background: #E5F3FB;
+	border-color: #3399FF;
+}
+
+.drop_icon
+{
+	     width: 48px;
+	    height: 48px;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h5l1.5 1.5H15V14H1z' fill='%23E8B84A'/%3E%3Cpath d='M1 6h14v8H1z' fill='%23F8D775'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+.drop_title
+{
+	   margin: 0;
+	font-size: 14px;
+}
+
+.acl_view
+{
+	           gap: 8px;
+	          flex: 1;
+	       display: flex;
+	    min-height: 0;
+	flex-direction: column;
+}
+
+.acl_head
+{
+	        gap: 8px;
+	    display: flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.object_path
+{
+	     overflow: hidden;
+	    min-width: 0;
+	  font-weight: bold;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.acl_options
+{
+	        gap: 4px;
+	    display: flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
+.status-bar
+{
+	     margin: 0 8px 8px;
+	flex-shrink: 0;
+}
+
+.status_text
+{
+	flex: 1;
+}
+
+/* RESIZING A FRAMELESS WINDOW: THE STRIPS HAND THE MOUSE TO WINDOWS */
+.edge
+{
+	 z-index: 10;
+	position: fixed;
+}
+
+.edge[data-hit="12"]
+{
+	   top: 0;
+	  left: var(--grip-corner);
+	 right: var(--grip-corner);
+	height: var(--grip);
+	cursor: ns-resize;
+}
+
+.edge[data-hit="15"]
+{
+	  left: var(--grip-corner);
+	 right: var(--grip-corner);
+	bottom: 0;
+	height: var(--grip);
+	cursor: ns-resize;
+}
+
+.edge[data-hit="10"]
+{
+	   top: var(--grip-corner);
+	  left: 0;
+	 width: var(--grip);
+	bottom: var(--grip-corner);
+	cursor: ew-resize;
+}
+
+.edge[data-hit="11"]
+{
+	   top: var(--grip-corner);
+	 right: 0;
+	 width: var(--grip);
+	bottom: var(--grip-corner);
+	cursor: ew-resize;
+}
+
+.edge[data-hit="13"]
+{
+	   top: 0;
+	  left: 0;
+	 width: var(--grip-corner);
+	cursor: nwse-resize;
+	height: var(--grip-corner);
+}
+
+.edge[data-hit="14"]
+{
+	   top: 0;
+	 right: 0;
+	 width: var(--grip-corner);
+	cursor: nesw-resize;
+	height: var(--grip-corner);
+}
+
+.edge[data-hit="16"]
+{
+	  left: 0;
+	 width: var(--grip-corner);
+	bottom: 0;
+	cursor: nesw-resize;
+	height: var(--grip-corner);
+}
+
+.edge[data-hit="17"]
+{
+	 right: 0;
+	 width: var(--grip-corner);
+	bottom: 0;
+	cursor: nwse-resize;
+	height: var(--grip-corner);
+}
+
+html[data-maximized="1"] .edge
+{
+	display: none;
+}
+
+/* DIALOGS */
+.modal_layer
+{
+	            top: 0;
+	           left: 0;
+	          right: 0;
+	         bottom: 0;
+	        display: flex;
+	        z-index: 20;
+	       position: fixed;
+	     background: rgba(255, 255, 255, 0.2);
+	    align-items: center;
+	justify-content: center;
+}
+
+/*
+** 7.css HIDES EVERY .window[role=dialog] UNTIL IT IS THE URL'S #TARGET (A
+** CSS-ONLY TRICK FOR WEB PAGES). HERE THE SCRIPT OPENS DIALOGS: ALWAYS SHOW
+** THEM, CENTRED BY THE MODAL LAYER INSTEAD OF A FIXED POSITION.
+*/
+.modal_layer .dialog_window[role=dialog]
+{
+	       top: auto;
+	      left: auto;
+	   opacity: 1;
+	  position: relative;
+	 transform: none;
+	 min-width: 380px;
+	 max-width: 620px;
+	visibility: visible;
+	transition: none;
+}
+
+/* WHILE THE SCRIPT MEASURES A DIALOG FOR ITS OWN WINDOW */
+.modal_layer.measuring
+{
+	background: none;
+	visibility: hidden;
+}
+
+/*
+** A DIALOG IN A WINDOW OF ITS OWN (dialog() IN script.js, MODULES/POPUPS.H):
+** THE SAME FRAME AS THE MAIN WINDOW, ON A TRANSPARENT PAGE. NO GLASS BEHIND
+** IT, SO THE FRAME IS SOLID.
+*/
+.popup_page .dialog_window[role=dialog]
+{
+	          top: var(--edge);
+	         left: var(--edge);
+	      opacity: 1;
+	     position: absolute;
+	    transform: none;
+	    min-width: 380px;
+	    max-width: 620px;
+	   visibility: visible;
+	   transition: none;
+	   --w7-w-bdr: var(--corner);
+	   box-shadow: var(--frame-shadow);
+	border-radius: var(--corner);
+}
+
+.popup_page .dialog_window:before
+{
+	opacity: 1;
+}
+
+.dialog_body
+{
+	           gap: 10px;
+	       display: flex;
+	flex-direction: column;
+}
+
+.dialog_buttons
+{
+	            gap: 6px;
+	        display: flex;
+	justify-content: flex-end;
+}
+
+.dialog_buttons button
+{
+	min-width: 75px;
+}
+
+.message_row
+{
+	        gap: 12px;
+	    display: flex;
+	align-items: flex-start;
+}
+
+.message_row p
+{
+	     margin: 0;
+	  max-width: 480px;
+	white-space: pre-wrap;
+}
+
+.message_icon
+{
+	      width: 32px;
+	     height: 32px;
+	flex-shrink: 0;
+}
+
+.message_icon.error
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23D9342B'/%3E%3Cpath d='M10 10l12 12M22 10L10 22' stroke='%23FFF' stroke-width='3'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.message_icon.warning
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2L31 29H1z' fill='%23F4C430' stroke='%23B8860B'/%3E%3Crect x='14.5' y='10' width='3' height='11' fill='%23333'/%3E%3Crect x='14.5' y='23' width='3' height='3' fill='%23333'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.message_icon.info
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232F6DB5'/%3E%3Crect x='14.5' y='13' width='3' height='11' fill='%23FFF'/%3E%3Crect x='14.5' y='7' width='3' height='3' fill='%23FFF'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.form_grid
+{
+	                  gap: 8px 10px;
+	              display: grid;
+	          align-items: center;
+	grid-template-columns: auto 1fr;
+}
+
+.form_grid input[type=text],
+.form_grid input[type=password],
+.form_grid select
+{
+	     width: 100%;
+	box-sizing: border-box;
+}
+
+.form_row
+{
+	        gap: 6px;
+	    display: flex;
+	align-items: center;
+}
+
+.form_row input[type=text]
+{
+	flex: 1;
+}
+
+.check_row
+{
+	    display: flex;
+	align-items: center;
+}
+
+.groups_box
+{
+	    border: 1px solid #828790;
+	   padding: 4px 6px;
+	overflow-y: auto;
+	background: #FFF;
+	max-height: 150px;
+}
+
+.code_line
+{
+	     border: 1px solid #C0C1CD;
+	    padding: 4px 6px;
+	 background: #FFF;
+	font-family: Consolas, monospace;
+	white-space: pre;
+}
+
+.access_table
+{
+	width: 100%;
+}

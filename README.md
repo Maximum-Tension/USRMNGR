@@ -1,0 +1,179 @@
+<p align="center">
+ <img src="https://raw.githubusercontent.com/Maximum-Tension/USRMNGR/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
+</p>
+
+**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions and network shares, in one small exe built on **webview-c**.
+
+Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Settings and Advanced Sharing, and Home editions do not even have the first one. I had a `.bat` that created a share user. This replaces it with a window: drag a folder in, drag a user onto it, done.
+
+* **One exe.** The page is compiled in. Copy `bin\USRMNGR.exe` anywhere. It updates itself from the GitHub releases when it starts.
+* **Drag and drop from Explorer.** The window runs as you, so Windows lets Explorer drop files into it.
+* **One UAC prompt.** Changes go through an elevated copy of the same exe, over a named pipe.
+* **Every permission change is backed up first.** Undo in the window, and the old permissions as text in `%ProgramData%\USRMNGR\acl_backup.log`.
+
+<details>
+  <summary><strong>Table of Contents</strong></summary>
+
+- [Build](#build)
+- [Updates](#updates)
+- [What It Does](#what-it-does)
+  - [Users](#users)
+  - [Permissions](#permissions)
+  - [Shares](#shares)
+- [How It Works](#how-it-works)
+- [Files](#files)
+- [Licenses](#licenses)
+- [Extras](#extras)
+
+</details>
+
+---
+
+# Build
+
+Everything it needs is in this folder: the webview-c library in `WEBVIEW\`, `html2c` in `TOOLS\`, the icon, manifest and version info in `RESOURCES\`. You need MinGW-w64 (64-bit) with `gcc` and `windres` on the PATH.
+
+```bat
+MAKE.bat
+```
+
+> **The result is `bin\USRMNGR.exe`.**
+>
+> **Set `DEBUG=1` at the top of `MAKE.bat` for F12 and right click > Inspect.**
+
+For the 32-bit exe, set `MINGW32` at the top of `MAKE32.bat` to the `bin` folder of a 32-bit MinGW-w64 (i686), then:
+
+```bat
+MAKE32.bat
+```
+
+> **The result is `bin32\USRMNGR32.exe`.** It needs the 32-bit loader in `WEBVIEW\ms.webview2\x86\WebView2Loader.dll`.
+
+The exe needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already have.
+
+---
+
+# Updates
+
+> **USRMNGR only updates when you open it, before the window opens. Never while you work.**
+
+First it asks GitHub for the latest release and reads the **SHA-256** GitHub gives for its `USRMNGR.exe` (`USRMNGR32.exe` for the 32-bit one). Then it hashes **its own EXE**. **Different hash = update.** So two releases on the same day work too.
+
+1. **No update:** the window opens. Without internet it opens at once.
+2. **Update:** it downloads `USRMNGR.exe` into `%TMP%` and checks its SHA-256 again. Wrong or missing: no update.
+3. The running EXE **moves itself into `%TMP%`**, the new EXE takes its name and starts, and the old one closes.
+4. The new EXE **deletes the old one from `%TMP%`** and opens the window.
+
+`USRMNGR.exe -noupdate` doesn't look this time. A release with an older date is never installed, and an exe in `bin\` or `bin32\` next to the source code never updates itself.
+
+To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_VERSION` in `MODULES\UPDATER.H` (`20.26.11.27`), build both exes, and upload them to a GitHub release whose tag starts with the same date, named exactly `USRMNGR.exe` and `USRMNGR32.exe`. **Not a draft, not a pre-release.**
+
+---
+
+# What It Does
+
+## Users
+
+| Action                | Notes                                                              |
+| --------------------- | ------------------------------------------------------------------ |
+| New user              | Name, password, options, groups, hide from the sign-in screen      |
+| Properties            | Rename, full name, description, options, groups, unlock            |
+| Set password          | A warning when it is your own account                              |
+| Enable / Disable      | Your own account cannot be disabled from here                      |
+| Delete                | The profile folder stays; your own account cannot be deleted       |
+
+## Permissions
+
+Drop a file or folder on the window (or type a path, or use File… / Folder…). Then drag an account from the left onto the list to give it access.
+
+| Action                          | Notes                                                       |
+| ------------------------------- | ----------------------------------------------------------- |
+| Add / Edit / Remove             | One entry at a time, written back in Windows' own order     |
+| Include inheritable permissions | Turning it off asks Copy or Remove, like Windows 7 did      |
+| Change owner                    | Uses the backup, restore and take ownership privileges      |
+| Replace all child permissions   | Every file and folder inside inherits from this one         |
+| Undo last change                | Puts back the owner and permissions of before the change    |
+
+Inherited entries are grey: change them on the folder they come from, or turn inheritance off.
+
+## Shares
+
+| Action             | Notes                                                                 |
+| ------------------ | --------------------------------------------------------------------- |
+| Share a folder     | One account, Full / Change / Read, SMB encryption, folder permission  |
+| Access             | Add, change or remove who can connect                                 |
+| Encrypt            | SMB 3 encryption on or off                                            |
+| Folder permissions | Opens the folder on the Permissions tab                               |
+| Stop sharing       | The folder and its files stay                                         |
+
+After sharing, it shows the `cmdkey` and `net use` lines for the other PC. **It does not touch the firewall.**
+
+---
+
+# How It Works
+
+```text
+USRMNGR.exe (you)              USRMNGR.exe --worker (administrator)
+  window, page, drag and drop    NetUser*, NetLocalGroup*, NetShare*,
+  usrmngr.call(...)  ---pipe-->  Get/SetNamedSecurityInfo, privileges
+                     <--JSON---
+```
+
+Windows blocks drag and drop from Explorer into an elevated window. So the window stays a normal process and starts a second copy of itself with "Run as administrator", once. Both ends check the other's process ID before trusting the pipe.
+
+The dialogs open as windows of their own, so they can be moved out of the main window. The page moves the dialog into an empty page `window.open()` gives, in a transparent window `MODULES/POPUPS.H` makes; all of its code keeps running in the main page.
+
+If the UAC prompt is answered "No", the window still reads everything and shows a yellow bar; changes fail until **Run as administrator…** is clicked. Starting the exe as administrator works too, but then Windows does not allow dropping files in.
+
+---
+
+# Files
+
+| File                       | What it is                                                            |
+| -------------------------- | --------------------------------------------------------------------- |
+| `main.c`                   | The window, the bindings, the Explorer drop handler                   |
+| `MODULES/COMMON.H`         | JSON text, UTF-8, Windows error text, SIDs                            |
+| `MODULES/USERS.H`          | Users and groups                                                      |
+| `MODULES/ACL.H`            | NTFS permissions, backups and undo                                    |
+| `MODULES/SHARES.H`         | Network shares                                                        |
+| `MODULES/COMMANDS.H`       | The list of commands the page can call                                |
+| `MODULES/WORKER.H`         | The elevated worker and its pipe                                      |
+| `MODULES/POPUPS.H`         | The dialogs as windows of their own                                   |
+| `MODULES/UPDATER.H`        | The auto updater's settings (`updater.c` next to it)                  |
+| `frontend/`                | `index.html`, `style.css`, `script.js` and 7.css                      |
+| `FRONTEND.H`               | The page as C strings, made by `MAKE.bat`                             |
+| `WEBVIEW/`                 | The webview-c library, as it is used here (MIT; MemoryModule MPL 2.0) |
+| `TOOLS/html2c.c`           | Turns the frontend files into C strings                               |
+| `RESOURCES/app.rc`         | Icon, manifest and the embedded WebView2 loader                       |
+| `RESOURCES/VERSIONINFO.rc` | The exe's details                                                     |
+| `MAKE.bat`, `MAKE32.bat`   | Build the 64-bit and the 32-bit exe                                   |
+
+---
+
+# Licenses
+
+**USRMNGR is MIT licensed** (see [`LICENSE`](LICENSE)). The parts it carries keep their own licenses, and their files stay next to them:
+
+| Part                         | Where                                      | License                                              |
+| ---------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| webview-c                    | `WEBVIEW/`                                 | MIT (`WEBVIEW/LICENSE`)                              |
+| MemoryModule (Joachim Bauch) | `WEBVIEW/MemoryModule.c`, `MEMORYMODULE.H` | MPL 2.0                                              |
+| WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
+| 7.css (Khang Nguyen Duy)     | `frontend/7.css`                           | MIT (`frontend/7.css.LICENSE`)                       |
+| Auto updater (Teoman Deniz)  | `MODULES/updater.c`, `UPDATER.H`           | GPL-3.0, as written in its files                     |
+
+> **`USRMNGR.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
+>
+> Copyright (C) Microsoft Corporation. All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions in `WEBVIEW/ms.webview2/LICENSE` are met. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+
+---
+
+# Extras
+
+The Windows 7 look is **[7.css](https://github.com/khang-nd/7.css)** by Khang Nguyen Duy, included unchanged.
+
+`bin\`, `bin32\` and `FRONTEND.H` are not in the repository: `MAKE.bat` and `MAKE32.bat` make them. The ready exes go in the **[Releases](https://github.com/Maximum-Tension/USRMNGR/releases/latest)**.
+
+If something is wrong, open an issue: **[Issues](https://github.com/Maximum-Tension/USRMNGR/issues)**
+
+© 2026 Teoman Deniz
