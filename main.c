@@ -20,7 +20,7 @@
 |*| SHARES, BUILT ON WEBVIEW-C. THE WINDOW RUNS AS THE SIGNED-IN USER SO     |*|
 |*| FILES CAN BE DRAGGED IN FROM EXPLORER; CHANGES GO THROUGH AN ELEVATED    |*|
 |*| COPY OF THE SAME EXE (SEE MODULES/WORKER.H). THE PAGE IS COMPILED IN     |*|
-|*| FROM frontend\ BY build.bat, SO THE RESULT IS ONE EXE WITH NOTHING NEXT  |*|
+|*| FROM frontend\ BY MAKE.bat, SO THE RESULT IS ONE EXE WITH NOTHING NEXT   |*|
 |*| TO IT.                                                                   |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
@@ -31,10 +31,13 @@
 |* : 3| await usrmngr.state();                                              : *|
 |* : 4| await usrmngr.elevate();                                            : *|
 |* : 5| await usrmngr.browse("folder", "Pick");                             : *|
-|* : 6| window.webview.send("win:move");                                    : *|
-|* : 7| window.webview.send("win:glass:16,16,1068,688,8");                  : *|
-|* : 8| window.webview.on("dropped", fn);                                   : *|
-|* : 9|                                                                     : *|
+|* : 6| await usrmngr.setting("language", "tr");                            : *|
+|* : 7| await usrmngr.update_check();                                       : *|
+|* : 8| window.webview.send("win:move");                                    : *|
+|* : 9| window.webview.send("app:restart");                                 : *|
+|* :10| window.webview.send("win:glass:16,16,1068,688,8");                  : *|
+|* :11| window.webview.on("dropped", fn);                                   : *|
+|* :12|                                                                     : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -98,6 +101,9 @@
  * 	struct webview *, const char *
  * );
  * WEBVIEW_API const char			*webview_compositor_glass_status(void);
+ * WEBVIEW_API void					webview_compositor_glass_stop(
+ * 	struct webview *
+ * );
  * static int						iid_eq(REFIID, const IID *);
  */
 #include "WEBVIEW/WV_VALUE.H"
@@ -150,12 +156,27 @@
  * #define UPDATER_VERSION
  * int	UPDATER_AT_START(void);
  * void	UPDATER_CLEAN(int);
+ * int	UPDATER_CHECK(char *, size_t);
+ */
+#include "MODULES/SETTINGS.H"
+/******* """"""""""""""""""""
+ * typedef				S_SETTINGS;
+ * static S_SETTINGS	G_SETTINGS;
+ * static void			SETTINGS_LOAD(void);
+ * static int			SETTINGS_SET(const char *, const char *);
+ * static void			SETTINGS_JSON(S_JSON *);
+ */
+#include <commctrl.h>
+/******* """"""""""""
+ * BOOL		SetWindowSubclass(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR);
+ * LRESULT	DefSubclassProc(HWND, UINT, WPARAM, LPARAM);
  */
 #include "FRONTEND.H"
 /******* """"""""""""
  * #define FRONTEND_INDEX_HTML
  * #define FRONTEND_7_CSS
  * #define FRONTEND_STYLE_CSS
+ * #define FRONTEND_LANG_JS
  * #define FRONTEND_SCRIPT_JS
  */
 /* **************************** [^] INCLUDES [^] **************************** */
@@ -595,7 +616,7 @@ static int
 
 /*
 # {"worker", "error", "glass", "alpha", "popups", "drop", "me", "updated",
-# "maximized"}
+# "version", "settings", "maximized"}
 */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -626,6 +647,10 @@ static char *
 	else
 		JSON_NULL(&JSON);
 
+	JSON_KEY(&JSON, "version");
+	JSON_STRING(&JSON, UPDATER_VERSION);
+	JSON_KEY(&JSON, "settings");
+	SETTINGS_JSON(&JSON);
 	JSON_KEY(&JSON, "maximized");
 	JSON_BOOL(&JSON, IsZoomed(G_WINDOW.priv.hwnd) != 0);
 	JSON_OBJECT_END(&JSON);
@@ -794,6 +819,244 @@ static void
 /* .,,,,. #==========================================================# .,,,,. */
 /*  \\//  |                   THE FRAMELESS WINDOW                   |  \\//  */
 /*   \/   #==========================================================#   \/   */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                    SETTINGS AND ABOUT                    |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/* THE WEB ADDRESSES THE ABOUT TAB OPENS: FIXED HERE, NEVER FROM THE PAGE */
+#define LOCALMACRO__GITHUB L"https://github.com/Maximum-Tension/USRMNGR"
+#define LOCALMACRO__MAIL L"mailto:help@maximum-tension.com"
+
+/*
+# "Check for updates" FOUND ONE: THIS EXE STARTS AGAIN, AND THE NEW ONE
+# UPDATES AT ITS START, THE ONLY TIME THE UPDATER EVER INSTALLS ANYTHING
+*/
+static void
+	LOCALFUNCTION__RESTART(struct webview *WINDOW)
+{
+	STARTUPINFOW		START;
+	PROCESS_INFORMATION	PROCESS;
+	WCHAR				EXE[MAX_PATH];
+	WCHAR				LINE[MAX_PATH + 4];
+
+	if (GetModuleFileNameW(NULL, EXE, MAX_PATH) == 0)
+		return ;
+
+	swprintf(LINE, MAX_PATH + 4, L"\"%ls\"", EXE);
+	memset(&START, 0, sizeof(START));
+	START.cb = sizeof(START);
+
+	if (
+		!CreateProcessW(
+			EXE, LINE, NULL, NULL, FALSE, 0, NULL, NULL, &START, &PROCESS
+		)
+	)
+		return ;
+
+	CloseHandle(PROCESS.hThread);
+	CloseHandle(PROCESS.hProcess);
+	webview_terminate(WINDOW);
+}
+
+/* F12 IS OFF IN A RELEASE BUILD: THE SETTINGS TAB TURNS IT ON AND OPENS IT */
+static void
+	LOCALFUNCTION__DEVTOOLS(struct webview *WINDOW)
+{
+	webview2				*EDGE;
+	ICoreWebView2Settings	*SETTINGS;
+
+	EDGE = WINDOW->priv.webview2;
+
+	if (
+		(webview_backend(WINDOW) != 1) ||
+		(EDGE == NULL) ||
+		(EDGE->webview == NULL)
+	)
+		return ;
+
+	if (FAILED(EDGE->webview->lpVtbl->get_Settings(EDGE->webview, &SETTINGS)))
+		SETTINGS = NULL;
+
+	if (SETTINGS != NULL)
+	{
+		SETTINGS->lpVtbl->put_AreDevToolsEnabled(SETTINGS, TRUE);
+		SETTINGS->lpVtbl->Release(SETTINGS);
+	}
+
+	EDGE->webview->lpVtbl->OpenDevToolsWindow(EDGE->webview);
+}
+
+/* "app:restart", "app:devtools", "app:github", "app:mail" */
+static void
+	LOCALFUNCTION__APP_COMMAND(struct webview *WINDOW, const char *WHAT)
+{
+	if (strcmp(WHAT, "restart") == 0)
+		LOCALFUNCTION__RESTART(WINDOW);
+	else if (strcmp(WHAT, "devtools") == 0)
+		LOCALFUNCTION__DEVTOOLS(WINDOW);
+	else if (strcmp(WHAT, "github") == 0)
+		ShellExecuteW(
+			NULL,
+			L"open",
+			LOCALMACRO__GITHUB,
+			NULL,
+			NULL,
+			SW_SHOWNORMAL
+		);
+	else if (strcmp(WHAT, "mail") == 0)
+		ShellExecuteW(
+			NULL,
+			L"open",
+			LOCALMACRO__MAIL,
+			NULL,
+			NULL,
+			SW_SHOWNORMAL
+		);
+}
+
+/* THE GLASS FOLLOWS ITS SETTING (ONLY WHEN THE PAGE DRAWS THE FRAME) */
+static void
+	LOCALFUNCTION__APPLY_GLASS(struct webview *WINDOW)
+{
+	if (!G_ALPHA)
+		return ;
+
+	if (G_SETTINGS.GLASS)
+	{
+		webview_compositor_glass_set(WINDOW, 8.0f, 1.25f, 1.0f);
+		webview_compositor_glass_start(WINDOW, WEBVIEW_CGLASS_BACKDROP);
+	}
+	else
+		webview_compositor_glass_stop(WINDOW);
+}
+
+/* usrmngr.setting(name, value) -> THE NEW STATE */
+static void
+	LOCALFUNCTION__BIND_SETTING(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	wv_value	*LIST;
+	const char	*NAME;
+	const char	*VALUE;
+	char		*STATE;
+
+	(void)USERDATA;
+	LIST = wv_parse(ARGUMENTS);
+	NAME = TEXT_OR(wv_string(wv_at(LIST, 0)), "");
+	VALUE = TEXT_OR(wv_string(wv_at(LIST, 1)), "");
+
+	if (SETTINGS_SET(NAME, VALUE) && (strcmp(NAME, "glass") == 0))
+		LOCALFUNCTION__APPLY_GLASS(WINDOW);
+
+	wv_free(LIST);
+	STATE = LOCALFUNCTION__STATE_JSON();
+	webview_return(WINDOW, SEQ, 0, TEXT_OR(STATE, "null"));
+	free(STATE);
+}
+
+/* ASKS GITHUB IN THE BACKGROUND; THE WINDOW KEEPS WORKING */
+static DWORD WINAPI
+	LOCALFUNCTION__CHECK_THREAD(LPVOID PARAMETER)
+{
+	S_DEFERRED	*DEFERRED;
+	S_JSON		JSON;
+	char		TAG[64];
+	int			RESULT;
+
+	DEFERRED = (S_DEFERRED *)PARAMETER;
+	RESULT = UPDATER_CHECK(TAG, sizeof(TAG));
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "result");
+	JSON_INT(&JSON, RESULT);
+	JSON_KEY(&JSON, "tag");
+	JSON_STRING(&JSON, TAG);
+	JSON_OBJECT_END(&JSON);
+	webview_return(&G_WINDOW, DEFERRED->SEQ, 0, JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	free(DEFERRED->SEQ);
+	free(DEFERRED->ARGUMENTS);
+	free(DEFERRED);
+	return (0);
+}
+
+/* usrmngr.update_check() -> {result: 0 | 1 | 2, tag} (SEE UPDATER_CHECK) */
+static void
+	LOCALFUNCTION__BIND_UPDATE_CHECK(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	S_DEFERRED	*DEFERRED;
+	HANDLE		THREAD;
+
+	(void)USERDATA;
+	DEFERRED = LOCALFUNCTION__DEFER(SEQ, ARGUMENTS);
+
+	if (DEFERRED == NULL)
+	{
+		webview_return(WINDOW, SEQ, 0, "{\"result\":0,\"tag\":\"\"}");
+		return ;
+	}
+
+	THREAD =
+		CreateThread(NULL, 0, &LOCALFUNCTION__CHECK_THREAD, DEFERRED, 0, NULL);
+
+	if (THREAD == NULL)
+	{
+		LOCALFUNCTION__CHECK_THREAD(DEFERRED);
+		return ;
+	}
+
+	CloseHandle(THREAD);
+}
+
+/*
+# THE WINDOW CAN NOT GET SMALLER THAN THE PAGE NEEDS: ITS TOOLBARS WOULD
+# OVERLAP. PAGE PIXELS, WITH THE TRANSPARENT EDGE; WINDOWS ASKS ON EVERY
+# RESIZE (WM_GETMINMAXINFO), AFTER THE LIBRARY HAS ANSWERED
+*/
+#define LOCALMACRO__MIN_WIDTH 800
+#define LOCALMACRO__MIN_HEIGHT 500
+
+static LRESULT CALLBACK
+	LOCALFUNCTION__MIN_SIZE(
+		HWND WINDOW,
+		UINT MESSAGE,
+		WPARAM WP,
+		LPARAM LP,
+		UINT_PTR ID,
+		DWORD_PTR DATA
+	)
+{
+	LRESULT		RESULT;
+	MINMAXINFO	*INFO;
+	int			DPI;
+
+	(void)ID;
+	(void)DATA;
+	RESULT = DefSubclassProc(WINDOW, MESSAGE, WP, LP);
+
+	if (MESSAGE == WM_GETMINMAXINFO)
+	{
+		INFO = (MINMAXINFO *)LP;
+		DPI = (int)webview_window_dpi(WINDOW);
+		INFO->ptMinTrackSize.x = MulDiv(LOCALMACRO__MIN_WIDTH, DPI, 96);
+		INFO->ptMinTrackSize.y = MulDiv(LOCALMACRO__MIN_HEIGHT, DPI, 96);
+	}
+
+	return (RESULT);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                    SETTINGS AND ABOUT                    |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
 /*
 # THE PAGE DRAWS A WINDOWS 7 TITLE BAR. ON MOUSEDOWN IT SENDS "win:move"
 # (OR "win:size:<HT CODE>" ON AN EDGE) AND WE HAND THE MOUSE TO WINDOWS'
@@ -872,6 +1135,8 @@ static void
 		LOCALFUNCTION__SEND_STATE(WINDOW);
 	else if (strcmp(COMMAND, "win:close") == 0)
 		webview_terminate(WINDOW);
+	else if (strncmp(COMMAND, "app:", 4) == 0)
+		LOCALFUNCTION__APP_COMMAND(WINDOW, COMMAND + 4);
 	else if (strncmp(COMMAND, "win:glass:", 10) == 0)
 	{
 		/* "x,y,width,height,radius" OF THE FRAME, IN WINDOW PIXELS */
@@ -892,7 +1157,8 @@ static char *
 
 	if (
 		(strncmp(ARGUMENT, "win:", 4) != 0) &&
-		(strncmp(ARGUMENT, "pop:", 4) != 0)
+		(strncmp(ARGUMENT, "pop:", 4) != 0) &&
+		(strncmp(ARGUMENT, "app:", 4) != 0)
 	)
 	{
 		return (NULL); /* "usrmngr:drop" IS HANDLED BY THE DROP HANDLER */
@@ -943,39 +1209,110 @@ static char *
 	return (RESULT);
 }
 
-/* index.html WITH 7.css, style.css AND script.js PUT IN ITS MARKERS */
+/*
+# THE APP'S PICTURE (RESOURCES\icon.png, BUILT IN AS ICON_PNG) AS A data: URL
+# FOR THE PAGE: THE TITLE BAR AND THE ABOUT TAB. "" WHEN IT IS NOT THERE
+*/
+#define LOCALMACRO__BASE64 \
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+static char *
+	LOCALFUNCTION__ICON_URL(void)
+{
+	static const char	HEAD[] = "data:image/png;base64,";
+	HRSRC				FOUND;
+	HGLOBAL				LOADED;
+	const unsigned char	*DATA;
+	DWORD				SIZE;
+	DWORD				INDEX;
+	DWORD				BITS;
+	char				*URL;
+	char				*AT;
+
+	FOUND = FindResourceW(NULL, L"ICON_PNG", (LPCWSTR)RT_RCDATA);
+	LOADED = NULL;
+
+	if (FOUND != NULL)
+		LOADED = LoadResource(NULL, FOUND);
+
+	if (LOADED == NULL)
+		return (_strdup(""));
+
+	DATA = (const unsigned char *)LockResource(LOADED);
+	SIZE = SizeofResource(NULL, FOUND);
+	URL = (char *)malloc(sizeof(HEAD) + ((SIZE + 2) / 3) * 4 + 1);
+
+	if ((DATA == NULL) || (URL == NULL))
+	{
+		free(URL);
+		return (_strdup(""));
+	}
+
+	memcpy(URL, HEAD, sizeof(HEAD) - 1);
+	AT = URL + sizeof(HEAD) - 1;
+
+	for (INDEX = 0; INDEX < SIZE; INDEX += 3)
+	{
+		BITS = (DWORD)DATA[INDEX] << 16;
+
+		if (INDEX + 1 < SIZE)
+			BITS |= (DWORD)DATA[INDEX + 1] << 8;
+
+		if (INDEX + 2 < SIZE)
+			BITS |= DATA[INDEX + 2];
+
+		*AT++ = LOCALMACRO__BASE64[(BITS >> 18) & 63];
+		*AT++ = LOCALMACRO__BASE64[(BITS >> 12) & 63];
+		*AT++ = '=';
+		*AT++ = '=';
+
+		if (INDEX + 1 < SIZE)
+			AT[-2] = LOCALMACRO__BASE64[(BITS >> 6) & 63];
+
+		if (INDEX + 2 < SIZE)
+			AT[-1] = LOCALMACRO__BASE64[BITS & 63];
+	}
+
+	*AT = '\0';
+	return (URL);
+}
+
+/*
+# index.html WITH 7.css, style.css, lang.js, script.js AND THE APP'S PICTURE
+# PUT IN ITS MARKERS
+*/
 static char *
 	LOCALFUNCTION__BUILD_PAGE(void)
 {
-	char	*STEP_1;
-	char	*STEP_2;
-	char	*STEP_3;
+	const char	*MARKERS[5];
+	const char	*CONTENTS[5];
+	char		*PAGE;
+	char		*NEXT;
+	char		*ICON;
+	int			INDEX;
 
-	STEP_1 = LOCALFUNCTION__REPLACE(
-		FRONTEND_INDEX_HTML,
-		"/*@7_CSS@*/",
-		FRONTEND_7_CSS
-	);
-	STEP_2 = NULL;
-	STEP_3 = NULL;
+	ICON = LOCALFUNCTION__ICON_URL();
+	MARKERS[0] = "/*@7_CSS@*/";
+	CONTENTS[0] = FRONTEND_7_CSS;
+	MARKERS[1] = "/*@STYLE_CSS@*/";
+	CONTENTS[1] = FRONTEND_STYLE_CSS;
+	MARKERS[2] = "/*@LANG_JS@*/";
+	CONTENTS[2] = FRONTEND_LANG_JS;
+	MARKERS[3] = "/*@SCRIPT_JS@*/";
+	CONTENTS[3] = FRONTEND_SCRIPT_JS;
+	MARKERS[4] = "/*@ICON_PNG@*/";
+	CONTENTS[4] = TEXT_OR(ICON, "");
+	PAGE = _strdup(FRONTEND_INDEX_HTML);
 
-	if (STEP_1 != NULL)
-		STEP_2 = LOCALFUNCTION__REPLACE(
-			STEP_1,
-			"/*@STYLE_CSS@*/",
-			FRONTEND_STYLE_CSS
-		);
+	for (INDEX = 0; (INDEX < 5) && (PAGE != NULL); INDEX++)
+	{
+		NEXT = LOCALFUNCTION__REPLACE(PAGE, MARKERS[INDEX], CONTENTS[INDEX]);
+		free(PAGE);
+		PAGE = NEXT;
+	}
 
-	if (STEP_2 != NULL)
-		STEP_3 = LOCALFUNCTION__REPLACE(
-			STEP_2,
-			"/*@SCRIPT_JS@*/",
-			FRONTEND_SCRIPT_JS
-		);
-
-	free(STEP_1);
-	free(STEP_2);
-	return (STEP_3);
+	free(ICON);
+	return (PAGE);
 }
 
 int
@@ -1016,9 +1353,10 @@ int
 	# NEVER WHILE THE WINDOW IS OPEN. RIGHT AFTER AN UPDATE IT DOES NOT LOOK
 	# AGAIN, SO A BROKEN RELEASE CAN NOT GO ROUND. SEE MODULES/UPDATER.H.
 	*/
+	SETTINGS_LOAD();
 	UPDATER_CLEAN(UPDATED);
 
-	if (!UPDATED && !NO_UPDATE && UPDATER_AT_START())
+	if (!UPDATED && !NO_UPDATE && G_SETTINGS.UPDATES && UPDATER_AT_START())
 		return (0); /* THE NEW EXE RUNS NOW */
 
 	G_UPDATED = UPDATED; /* THE PAGE SAYS "UPDATED TO ..." */
@@ -1087,12 +1425,10 @@ int
 	}
 
 	G_ALPHA = !webview_runtime_transparency_broken();
+	SetWindowSubclass(G_WINDOW.priv.hwnd, &LOCALFUNCTION__MIN_SIZE, 1, 0);
 
 	if (G_ALPHA)
-	{
-		webview_compositor_glass_set(&G_WINDOW, 8.0f, 1.25f, 1.0f);
-		webview_compositor_glass_start(&G_WINDOW, WEBVIEW_CGLASS_BACKDROP);
-	}
+		LOCALFUNCTION__APPLY_GLASS(&G_WINDOW);
 	else
 	{
 		/* WEBVIEW2 144 AND 145 PAINT NO ALPHA: WINDOWS' GLASS, SQUARE PAGE */
@@ -1103,6 +1439,18 @@ int
 
 	webview_bind(&G_WINDOW, "usrmngr.call", &LOCALFUNCTION__BIND_CALL, NULL);
 	webview_bind(&G_WINDOW, "usrmngr.state", &LOCALFUNCTION__BIND_STATE, NULL);
+	webview_bind(
+		&G_WINDOW,
+		"usrmngr.setting",
+		&LOCALFUNCTION__BIND_SETTING,
+		NULL
+	);
+	webview_bind(
+		&G_WINDOW,
+		"usrmngr.update_check",
+		&LOCALFUNCTION__BIND_UPDATE_CHECK,
+		NULL
+	);
 	webview_bind(
 		&G_WINDOW,
 		"usrmngr.elevate",

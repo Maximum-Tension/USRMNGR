@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - GPL-3.0   :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - GPL-3.0   :: Update - 2026/11/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -68,7 +68,7 @@
 # THE SAME DATE AS RESOURCES\VERSIONINFO.RC (WHICH CAN NOT INCLUDE A HEADER):
 # CHANGE BOTH FOR A NEW RELEASE.
 */
-#define UPDATER_VERSION "20.26.11.27" /* THIS EXE: YY.YY.MM.DD (ITS DAY) */
+#define UPDATER_VERSION "20.26.11.28" /* THIS EXE: YY.YY.MM.DD (ITS DAY) */
 #endif /* !UPDATER_VERSION */
 
 #ifndef UPDATER_ASSET
@@ -96,5 +96,14 @@ extern int	UPDATER_AT_START(void);
 # IT JUST HAPPENED, SO IT TRIES FOR A FEW SECONDS (THE OLD ONE IS CLOSING).
 */
 extern void	UPDATER_CLEAN(int UPDATED);
+/*
+# ONLY LOOKS, FOR A "CHECK FOR UPDATES" BUTTON; IT NEVER INSTALLS ANYTHING.
+# THE UPDATE ITSELF STILL HAPPENS AT THE NEXT START. TAKES A FEW SECONDS:
+# CALL IT FROM A THREAD. TAG GETS THE RELEASE NAME.
+# 1 = A NEWER RELEASE, 2 = A NEWER RELEASE THIS EXE NEVER INSTALLS (THE
+# SOURCE FOLDER, OR A FOLDER IT CAN NOT WRITE), 0 = NOTHING NEWER, OR NO
+# ANSWER FROM GITHUB.
+*/
+extern int	UPDATER_CHECK(char *TAG, size_t TAG_CAP);
 
 #endif /* !UPDATER_H */

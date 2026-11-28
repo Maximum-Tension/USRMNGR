@@ -13,7 +13,7 @@
 \******************************************************************************/
 
 /*
-** THE PAGE: THREE TABS OVER ONE BRIDGE. usrmngr.call(COMMAND, ARGS) RUNS A
+** THE PAGE: FIVE TABS OVER ONE BRIDGE. usrmngr.call(COMMAND, ARGS) RUNS A
 ** COMMAND OF MODULES/COMMANDS.H AND ANSWERS {ok, error, data, worker}.
 */
 
@@ -42,32 +42,33 @@ const	shares_body = by_id("shares_body");
 const	drag_type = "application/x-usrmngr-sid";
 const	sid_users = "S-1-5-32-545";
 
+/* THE NAMES OF RIGHTS AND OF WHERE THEY APPLY: KEYS OF lang.js, FOR lang_text() */
 const	rights_names = {
-	full: "Full control",
-	modify: "Modify",
-	read_execute: "Read & execute",
-	list: "List folder contents",
-	read: "Read",
-	write: "Write",
-	read_write: "Read & write",
-	special: "Special permissions"
+	full: 340,
+	modify: 341,
+	read_execute: 342,
+	list: 343,
+	read: 344,
+	write: 345,
+	read_write: 346,
+	special: 347
 };
 
 const	applies_names = {
-	all: "This folder, subfolders and files",
-	this: "This folder only",
-	this_subfolders: "This folder and subfolders",
-	this_files: "This folder and files",
-	children: "Subfolders and files only",
-	subfolders: "Subfolders only",
-	files: "Files only"
+	all: 350,
+	this: 351,
+	this_subfolders: 352,
+	this_files: 353,
+	children: 354,
+	subfolders: 355,
+	files: 356
 };
 
 const	share_rights_names = {
-	full: "Full Control",
-	change: "Change",
-	read: "Read",
-	special: "Special"
+	full: 511,
+	change: 512,
+	read: 513,
+	special: 328
 };
 
 var		state = { worker: "none", error: "", glass: false, alpha: false, popups: false, drop: true, me: "" };
@@ -79,6 +80,7 @@ var		shares = [];
 var		selected_share = null;
 var		dialog_drop = null;
 var		last_title_down = 0;
+var		update_answer = null; /* WHAT "Check for updates" FOUND LAST */
 var		popup_count = 0; /* DIALOGS OPEN IN WINDOWS OF THEIR OWN */
 var		popup_serial = 0;
 var		popup_waits = {}; /* NAME -> RESOLVE, UNTIL main.c SAYS IT IS READY */
@@ -199,7 +201,7 @@ function
 	format_date(seconds)
 {
 	if (!seconds)
-		return ("Never");
+		return (lang_text(32));
 
 	return (new Date(seconds * 1000).toLocaleString());
 }
@@ -219,6 +221,8 @@ async function
 	{
 		res = { ok: false, error: String(error), data: null };
 	}
+	if (res && res.error)
+		res.error = message_text(res.error);
 	if (res && res.worker && res.worker !== state.worker)
 	{
 		state.worker = res.worker;
@@ -236,12 +240,262 @@ async function
 	if (!res.ok)
 	{
 		say(res.error, true);
-		await message_box("User Manager", res.error, "error");
+		await message_box(lang_text(0), res.error, "error");
 	}
 	else if (done_text)
 		say(done_text);
 
 	return (res);
+}
+
+/* LANGUAGE (lang.js) */
+
+/* A TEXT OF lang.js BY ITS NUMBER, WITH {0}, {1}... FILLED IN */
+function
+	lang_text(key)
+{
+	const	values = Array.prototype.slice.call(arguments, 1);
+	var		found = (lang_table[lang] || lang_table.en)[key];
+
+	if (typeof(found) !== "string")
+		found = lang_table.en[key];
+	if (typeof(found) !== "string")
+		return ("#" + key);
+
+	return (found.replace(
+		/\{(\d+)\}/g,
+		function(all, index)
+		{
+			if (index >= values.length)
+				return (all);
+
+			return (String(values[index]));
+		}
+	));
+}
+
+/* ONE ENTRY OF lang_messages AGAINST A TEXT; {0} MATCHES ANYTHING */
+function
+	message_match(table, message)
+{
+	var		key;
+	var		pattern;
+	var		found;
+
+	if (typeof(table[message]) === "string")
+		return (table[message]);
+
+	for (key in table)
+	{
+		if (key.indexOf("{0}") < 0)
+			continue ;
+
+		pattern = new RegExp("^" + key.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("{0}", "(.*)") + "$");
+		found = pattern.exec(message);
+		if (found)
+			return (table[key].replace("{0}", found[1]));
+	}
+	return (null);
+}
+
+/*
+** WHAT main.c OR THE HELPER SAID, IN THE PAGE'S LANGUAGE: THE WHOLE TEXT, OR
+** THE PART BEFORE ": " (WINDOWS' OWN MESSAGE AFTER IT IS ALREADY IN ITS
+** LANGUAGE). UNKNOWN TEXTS STAY AS THEY ARE.
+*/
+function
+	message_text(message)
+{
+	const	table = lang_messages[lang];
+	var		split;
+	var		head;
+
+	if (!table || !message)
+		return (message);
+
+	head = message_match(table, message);
+	if (head !== null)
+		return (head);
+
+	split = message.indexOf(": ");
+	if (split < 0)
+		return (message);
+
+	head = message_match(table, message.slice(0, split));
+	if (head === null)
+		return (message);
+
+	return (head + message.slice(split));
+}
+
+/* THE SETTING, OR WINDOWS' LANGUAGE WHEN IT IS "AUTOMATIC" */
+function
+	choose_lang()
+{
+	var		wanted = "en";
+
+	if (state.settings)
+		wanted = state.settings.language || state.settings.windows || "en";
+	if (!lang_table[wanted] || wanted === lang)
+		return ;
+
+	lang = wanted;
+	apply_lang();
+}
+
+/* EVERY TEXT OF THE PAGE AGAIN: THE MARKED ONES, THEN WHAT THE SCRIPT WROTE */
+function
+	apply_lang()
+{
+	html.lang = lang;
+	document.title = lang_text(0);
+	document.querySelectorAll("[data-lang]").forEach(
+		function(node)
+		{
+			node.textContent = lang_text(Number(node.dataset.lang));
+		}
+	);
+	document.querySelectorAll("[data-lang-aria]").forEach(
+		function(node)
+		{
+			node.setAttribute("aria-label", lang_text(Number(node.dataset.langAria)));
+		}
+	);
+	document.querySelectorAll("[data-lang-placeholder]").forEach(
+		function(node)
+		{
+			node.placeholder = lang_text(Number(node.dataset.langPlaceholder));
+		}
+	);
+	document.querySelectorAll("[data-lang-title]").forEach(
+		function(node)
+		{
+			node.title = lang_text(Number(node.dataset.langTitle));
+		}
+	);
+	max_button.title = html.dataset.maximized === "1" ? lang_text(10) : lang_text(8);
+	if (accounts)
+	{
+		title_text.textContent = lang_text(28, accounts.computer);
+		render_users();
+		render_account_list();
+	}
+	render_acl();
+	render_shares();
+	show_mode();
+	show_settings();
+}
+
+/* SETTINGS AND ABOUT */
+
+/* THE SETTINGS TAB SHOWS WHAT IS SAVED; THE ABOUT TAB THE VERSION */
+function
+	show_settings()
+{
+	const	settings = state.settings;
+	const	line = by_id("set_check_text");
+
+	by_id("about_version").textContent = lang_text(700, state.version || "-");
+	if (!settings)
+		return ;
+
+	by_id("set_glass").checked = settings.glass && state.alpha;
+	by_id("set_glass").disabled = !state.alpha;
+	by_id("set_popups").checked = settings.popups && state.alpha;
+	by_id("set_popups").disabled = !state.alpha;
+	by_id("set_no_alpha").hidden = state.alpha;
+	by_id("set_updates").checked = settings.updates;
+	by_id("set_language").value = settings.language || "";
+	by_id("set_restart").hidden = !update_answer || update_answer.result !== 1;
+	if (!update_answer)
+		line.textContent = "";
+	else if (update_answer.result === 1)
+		line.textContent = lang_text(614, update_answer.tag);
+	else if (update_answer.result === 2)
+		line.textContent = lang_text(616, update_answer.tag);
+	else
+		line.textContent = lang_text(617) + " " + lang_text(618, state.version);
+}
+
+/* SAVES ONE SETTING (MODULES/SETTINGS.H) AND SHOWS WHAT IT CHANGED */
+async function
+	change_setting(name, value)
+{
+	var		data = null;
+
+	try
+	{
+		data = await usrmngr.setting(name, String(value));
+	}
+	catch (error)
+	{
+		data = null;
+	}
+	if (!data)
+		return ;
+
+	apply_state(data);
+	say(lang_text(622));
+}
+
+/* ONLY ASKS GITHUB; THE UPDATE ITSELF HAPPENS AT THE NEXT START */
+async function
+	check_updates()
+{
+	const	button = by_id("set_check");
+
+	button.disabled = true;
+	by_id("set_restart").hidden = true;
+	by_id("set_check_text").textContent = lang_text(613);
+	try
+	{
+		update_answer = await usrmngr.update_check();
+	}
+	catch (error)
+	{
+		update_answer = null;
+	}
+	if (!update_answer)
+		update_answer = { result: 0, tag: "" };
+	button.disabled = false;
+	show_settings();
+}
+
+function
+	settings_start()
+{
+	[["set_glass", "glass"], ["set_popups", "popups"], ["set_updates", "updates"]].forEach(
+		function(pair)
+		{
+			by_id(pair[0]).addEventListener(
+				"change",
+				function()
+				{
+					change_setting(pair[1], by_id(pair[0]).checked ? "1" : "0");
+				}
+			);
+		}
+	);
+	by_id("set_language").addEventListener(
+		"change",
+		function()
+		{
+			change_setting("language", by_id("set_language").value);
+		}
+	);
+	by_id("set_check").addEventListener("click", check_updates);
+	[["set_restart", "app:restart"], ["set_devtools", "app:devtools"], ["about_github", "app:github"], ["about_mail", "app:mail"]].forEach(
+		function(pair)
+		{
+			by_id(pair[0]).addEventListener(
+				"click",
+				function()
+				{
+					window.webview.send(pair[1]);
+				}
+			);
+		}
+	);
 }
 
 /* DIALOGS */
@@ -270,7 +524,8 @@ function
 			win.setAttribute("role", "dialog");
 			win.setAttribute("aria-modal", "true");
 			close.type = "button";
-			close.setAttribute("aria-label", "Close");
+			close.setAttribute("aria-label", "Close"); /* 7.css'S GLYPH */
+			close.title = lang_text(11);
 			controls.appendChild(close);
 			bar.appendChild(make("div", "title-bar-text", title));
 			bar.appendChild(controls);
@@ -417,7 +672,11 @@ async function
 {
 	var		view = null;
 
-	if (state.popups && typeof(window.open) === "function")
+	if (
+		state.popups &&
+		(!state.settings || state.settings.popups) &&
+		typeof(window.open) === "function"
+	)
 		view = await open_popup(win, title);
 	if (!view)
 	{
@@ -648,7 +907,7 @@ function
 			row.appendChild(make("p", "", text));
 			body.appendChild(row);
 		},
-		[{ text: "OK", value: true, is_default: true }]
+		[{ text: lang_text(12), value: true, is_default: true }]
 	));
 }
 
@@ -666,8 +925,8 @@ async function
 			body.appendChild(row);
 		},
 		[
-			{ text: yes_text || "Yes", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: yes_text || lang_text(14), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		]
 	);
 
@@ -826,15 +1085,20 @@ function
 	state.alpha = !!data.alpha;
 	state.popups = !!data.popups;
 	state.updated = data.updated || null;
+	state.version = data.version || "";
+	state.settings = data.settings || state.settings || null;
 	state.drop = data.worker !== "self";
 	state.me = data.me || "";
 	html.dataset.maximized = data.maximized ? "1" : "0";
-	max_button.setAttribute("aria-label", data.maximized ? "Restore" : "Maximize");
+	max_button.setAttribute("aria-label", data.maximized ? "Restore" : "Maximize"); /* 7.css'S GLYPH */
+	max_button.title = data.maximized ? lang_text(10) : lang_text(8);
 	html.dataset.glass = state.glass ? "1" : "0";
 	html.dataset.alpha = state.alpha ? "1" : "0";
 	app_window.classList.toggle("glass", state.glass);
 	send_glass();
+	choose_lang();
 	show_mode();
+	show_settings();
 }
 
 /* WHERE THE GLASS GOES: THE FRAME, IN WINDOW PIXELS, WITH ITS ROUND CORNER */
@@ -862,32 +1126,32 @@ function
 function
 	show_mode()
 {
-	status_mode.textContent = can_change() ? "Administrator" : "Read-only";
+	status_mode.textContent = can_change() ? lang_text(18) : lang_text(19);
 	info_bar.hidden = can_change();
 	if (state.worker === "declined")
-		info_text.textContent = "Read-only: administrator rights were not given, so changes will fail.";
+		info_text.textContent = lang_text(22);
 	else if (state.worker === "failed")
-		info_text.textContent = "Read-only: the administrator helper stopped" + (state.error ? " (" + state.error + ")" : "") + ".";
+		info_text.textContent = lang_text(23, state.error ? " (" + message_text(state.error) + ")" : "");
 	else
-		info_text.textContent = "Read-only: not running as administrator.";
+		info_text.textContent = lang_text(24);
 
 	drop_hint.textContent = state.drop ?
-		"or use File… / Folder… above" :
-		"Started as administrator: Windows does not allow dropping from Explorer here. Use File… / Folder… above.";
+		lang_text(311) :
+		lang_text(312);
 }
 
 async function
 	elevate()
 {
-	say("Asking for administrator rights…");
+	say(lang_text(25));
 	apply_state(await usrmngr.elevate());
 	if (can_change())
 	{
-		say("Administrator rights given");
+		say(lang_text(26));
 		await load_accounts();
 	}
 	else
-		say(state.error || "Administrator rights were not given", true);
+		say(state.error ? message_text(state.error) : lang_text(27), true);
 }
 
 /* TABS */
@@ -946,7 +1210,7 @@ async function
 		return ;
 	}
 	accounts = res.data;
-	title_text.textContent = "User Manager - " + accounts.computer;
+	title_text.textContent = lang_text(28, accounts.computer);
 	accounts.users.sort(
 		function(a, b)
 		{
@@ -981,12 +1245,12 @@ function
 	user_status(user)
 {
 	if (!user.enabled)
-		return ("Disabled");
+		return (lang_text(111));
 
 	if (user.locked)
-		return ("Locked out");
+		return (lang_text(112));
 
-	return ("Enabled");
+	return (lang_text(113));
 }
 
 function
@@ -1000,13 +1264,13 @@ function
 			const	name_cell = make("td");
 
 			name_cell.appendChild(icon("user"));
-			name_cell.appendChild(document.createTextNode(user.name + (user.me ? " (you)" : "")));
+			name_cell.appendChild(document.createTextNode(user.me ? lang_text(116, user.name) : user.name));
 			row.appendChild(name_cell);
 			row.appendChild(make("td", "", user.full_name));
 			row.appendChild(make("td", "", user.description));
 			row.appendChild(make("td", "", user_status(user)));
-			row.appendChild(make("td", "", user.admin ? "Yes" : "No"));
-			row.appendChild(make("td", "", user.hidden ? "Hidden" : "Shown"));
+			row.appendChild(make("td", "", user.admin ? lang_text(14) : lang_text(15)));
+			row.appendChild(make("td", "", user.hidden ? lang_text(114) : lang_text(115)));
 			row.appendChild(make("td", "", format_date(user.last_logon)));
 			if (!user.enabled)
 				row.classList.add("dimmed");
@@ -1043,7 +1307,7 @@ function
 	by_id("user_edit").disabled = !user;
 	by_id("user_password").disabled = !user;
 	by_id("user_toggle").disabled = !user || user.me;
-	by_id("user_toggle").textContent = (user && !user.enabled) ? "Enable" : "Disable";
+	by_id("user_toggle").textContent = (user && !user.enabled) ? lang_text(104) : lang_text(103);
 	by_id("user_delete").disabled = !user || user.me;
 }
 
@@ -1056,35 +1320,35 @@ async function
 	var		group_boxes = [];
 
 	await dialog(
-		is_new ? "New User" : user.name + " Properties",
+		is_new ? lang_text(200) : lang_text(201, user.name),
 		function(body)
 		{
 			const	grid = make("div", "form_grid");
 			const	options = make("div", "dialog_body");
 			const	groups = make("div", "groups_box has-scrollbar");
 
-			inputs.name = field(grid, "User name:", text_input("dlg_name", is_new ? "" : user.name));
-			inputs.full_name = field(grid, "Full name:", text_input("dlg_full", is_new ? "" : user.full_name));
-			inputs.description = field(grid, "Description:", text_input("dlg_description", is_new ? "" : user.description));
+			inputs.name = field(grid, lang_text(202), text_input("dlg_name", is_new ? "" : user.name));
+			inputs.full_name = field(grid, lang_text(203), text_input("dlg_full", is_new ? "" : user.full_name));
+			inputs.description = field(grid, lang_text(204), text_input("dlg_description", is_new ? "" : user.description));
 			if (is_new)
 			{
-				inputs.password = field(grid, "Password:", text_input("dlg_password", "", "password"));
-				inputs.confirm = field(grid, "Confirm password:", text_input("dlg_confirm", "", "password"));
+				inputs.password = field(grid, lang_text(205), text_input("dlg_password", "", "password"));
+				inputs.confirm = field(grid, lang_text(206), text_input("dlg_confirm", "", "password"));
 			}
 			body.appendChild(grid);
-			inputs.must_change = check_input(options, "dlg_must", "User must change password at next logon", !is_new && user.must_change);
-			inputs.cant_change = check_input(options, "dlg_cant", "User cannot change password", is_new ? true : user.cant_change);
-			inputs.never_expires = check_input(options, "dlg_never", "Password never expires", is_new ? true : user.never_expires);
-			inputs.disabled = check_input(options, "dlg_disabled", "Account is disabled", !is_new && !user.enabled);
-			inputs.hidden = check_input(options, "dlg_hidden", "Hide from the sign-in screen", !is_new && user.hidden);
+			inputs.must_change = check_input(options, "dlg_must", lang_text(207), !is_new && user.must_change);
+			inputs.cant_change = check_input(options, "dlg_cant", lang_text(208), is_new ? true : user.cant_change);
+			inputs.never_expires = check_input(options, "dlg_never", lang_text(209), is_new ? true : user.never_expires);
+			inputs.disabled = check_input(options, "dlg_disabled", lang_text(210), !is_new && !user.enabled);
+			inputs.hidden = check_input(options, "dlg_hidden", lang_text(211), !is_new && user.hidden);
 			if (!is_new && user.locked)
-				inputs.unlock = check_input(options, "dlg_unlock", "Unlock the account (it is locked out)", true);
+				inputs.unlock = check_input(options, "dlg_unlock", lang_text(212), true);
 
 			if (!is_new && user.me)
 				inputs.disabled.disabled = true;
 
 			body.appendChild(options);
-			body.appendChild(make("p", "pane_title", "Member of:"));
+			body.appendChild(make("p", "pane_title", lang_text(213)));
 			accounts.groups.forEach(
 				function(group, index)
 				{
@@ -1096,8 +1360,8 @@ async function
 			body.appendChild(groups);
 		},
 		[
-			{ text: "OK", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		],
 		async function(value)
 		{
@@ -1131,12 +1395,12 @@ async function
 			{
 				if (inputs.password.value !== inputs.confirm.value)
 				{
-					await message_box("New User", "The passwords do not match.", "warning");
+					await message_box(lang_text(200), lang_text(214), "warning");
 					return (false);
 				}
 				args.name = inputs.name.value.trim();
 				args.password = inputs.password.value;
-				res = await run("users.create", args, "User " + args.name + " created");
+				res = await run("users.create", args, lang_text(215, args.name));
 			}
 			else
 			{
@@ -1145,7 +1409,7 @@ async function
 				if (inputs.unlock)
 					args.unlock = inputs.unlock.checked;
 
-				res = await run("users.update", args, "User " + args.new_name + " saved");
+				res = await run("users.update", args, lang_text(216, args.new_name));
 			}
 			if (res.ok || is_new)
 			{
@@ -1164,20 +1428,20 @@ async function
 	var		second;
 
 	await dialog(
-		"Set Password for " + user.name,
+		lang_text(217, user.name),
 		function(body)
 		{
 			const	grid = make("div", "form_grid");
 
-			first = field(grid, "New password:", text_input("dlg_new_password", "", "password"));
-			second = field(grid, "Confirm password:", text_input("dlg_new_confirm", "", "password"));
+			first = field(grid, lang_text(218), text_input("dlg_new_password", "", "password"));
+			second = field(grid, lang_text(206), text_input("dlg_new_confirm", "", "password"));
 			body.appendChild(grid);
 			if (user.me)
-				body.appendChild(make("p", "hint", "This is your own account. Files you encrypted with EFS and saved credentials can become unreadable after a reset."));
+				body.appendChild(make("p", "hint", lang_text(219)));
 		},
 		[
-			{ text: "OK", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		],
 		async function(value)
 		{
@@ -1186,10 +1450,10 @@ async function
 
 			if (first.value !== second.value)
 			{
-				await message_box("Set Password", "The passwords do not match.", "warning");
+				await message_box(lang_text(220), lang_text(214), "warning");
 				return (false);
 			}
-			return ((await run("users.password", { name: user.name, password: first.value }, "Password set for " + user.name)).ok);
+			return ((await run("users.password", { name: user.name, password: first.value }, lang_text(221, user.name))).ok);
 		}
 	);
 }
@@ -1202,7 +1466,7 @@ async function
 	if (!user)
 		return ;
 
-	await run("users.update", { name: user.name, enabled: !user.enabled }, user.name + (user.enabled ? " disabled" : " enabled"));
+	await run("users.update", { name: user.name, enabled: !user.enabled }, user.enabled ? lang_text(117, user.name) : lang_text(118, user.name));
 	await load_accounts();
 }
 
@@ -1213,11 +1477,11 @@ async function
 
 	if (
 		!user ||
-		!await confirm_box("Delete User", "Delete the user \"" + user.name + "\"?\n\nTheir profile folder and files stay on the disk. Permissions given to this account stay too, as an unknown account.", "Delete")
+		!await confirm_box(lang_text(222), lang_text(223, user.name), lang_text(33))
 	)
 		return ;
 
-	if ((await run("users.delete", { name: user.name }, "User " + user.name + " deleted")).ok)
+	if ((await run("users.delete", { name: user.name }, lang_text(224, user.name))).ok)
 	{
 		selected_user = null;
 		await load_accounts();
@@ -1278,7 +1542,7 @@ function
 
 			item.setAttribute("role", "option");
 			item.draggable = true;
-			item.title = "Drag onto the permissions list, or double-click";
+			item.title = lang_text(324);
 			item.appendChild(icon(account.kind));
 			item.appendChild(make("span", "account_name", account.name));
 			if (account.domain)
@@ -1329,12 +1593,12 @@ async function
 		return ;
 
 	path_input.value = path;
-	say("Reading the permissions of " + path + "…");
+	say(lang_text(325, path));
 	res = await call("acl.get", { path: path });
 	if (!res.ok)
 	{
 		say(res.error, true);
-		await message_box("Permissions", res.error, "error");
+		await message_box(lang_text(2), res.error, "error");
 		return ;
 	}
 	set_acl(res.data);
@@ -1373,12 +1637,12 @@ function
 	entry_type_text(entry)
 {
 	if (entry.type === "allow")
-		return ("Allow");
+		return (lang_text(326));
 
 	if (entry.type === "deny")
-		return ("Deny");
+		return (lang_text(327));
 
-	return ("Special");
+	return (lang_text(328));
 }
 
 function
@@ -1392,7 +1656,7 @@ function
 	by_id("object_icon").className = "object_icon " + (acl.is_dir ? "icon_folder" : "icon_file");
 	by_id("object_path").textContent = acl.path;
 	by_id("object_path").title = acl.path;
-	by_id("owner_name").textContent = acl.owner ? account_label(acl.owner) : "Unable to display the current owner";
+	by_id("owner_name").textContent = acl.owner ? account_label(acl.owner) : lang_text(329);
 	acl_inherit.checked = !acl.protected;
 	by_id("acl_undo").disabled = !acl.can_undo;
 	by_id("acl_reset").hidden = !acl.is_dir;
@@ -1400,7 +1664,7 @@ function
 	if (acl.null_dacl)
 	{
 		const	row = make("tr", "empty_row");
-		const	cell = make("td", "", "No permissions are set: everyone has full control. Adding an entry restricts access to the entries in this list.");
+		const	cell = make("td", "", lang_text(330));
 
 		cell.colSpan = 5;
 		row.appendChild(cell);
@@ -1419,16 +1683,16 @@ function
 				name_cell.appendChild(document.createTextNode(account_label(entry.account)));
 			}
 			else
-				name_cell.textContent = "(entry type " + entry.ace_type + ")";
+				name_cell.textContent = lang_text(331, entry.ace_type);
 
 			row.appendChild(name_cell);
-			row.appendChild(make("td", "", entry.rights ? rights_names[entry.rights] : ""));
-			row.appendChild(make("td", "", entry.inherited ? (entry.inherited_from || "Parent Object") : "<not inherited>"));
-			row.appendChild(make("td", "", acl.is_dir ? applies_names[entry.applies] : "This file"));
+			row.appendChild(make("td", "", entry.rights ? lang_text(rights_names[entry.rights]) : ""));
+			row.appendChild(make("td", "", entry.inherited ? (entry.inherited_from || lang_text(332)) : lang_text(333)));
+			row.appendChild(make("td", "", acl.is_dir ? lang_text(applies_names[entry.applies]) : lang_text(334)));
 			if (entry.inherited)
 			{
 				row.classList.add("dimmed");
-				row.title = "Inherited: change it on " + (entry.inherited_from || "the parent folder") + ", or turn off inheritance below";
+				row.title = lang_text(335, entry.inherited_from || lang_text(336));
 			}
 			if (selected_entry === index)
 				row.classList.add("highlighted");
@@ -1479,21 +1743,21 @@ async function
 		return ;
 
 	rights_options = [
-		{ value: "full", text: rights_names.full },
-		{ value: "modify", text: rights_names.modify },
-		{ value: "read_execute", text: rights_names.read_execute }
+		{ value: "full", text: lang_text(rights_names.full) },
+		{ value: "modify", text: lang_text(rights_names.modify) },
+		{ value: "read_execute", text: lang_text(rights_names.read_execute) }
 	];
 	if (acl.is_dir)
-		rights_options.push({ value: "list", text: rights_names.list });
+		rights_options.push({ value: "list", text: lang_text(rights_names.list) });
 
-	rights_options.push({ value: "read", text: rights_names.read });
-	rights_options.push({ value: "write", text: rights_names.write });
-	rights_options.push({ value: "read_write", text: rights_names.read_write });
+	rights_options.push({ value: "read", text: lang_text(rights_names.read) });
+	rights_options.push({ value: "write", text: lang_text(rights_names.write) });
+	rights_options.push({ value: "read_write", text: lang_text(rights_names.read_write) });
 	if (entry && entry.rights === "special")
-		rights_options.push({ value: "special", text: "Special (keep as it is)" });
+		rights_options.push({ value: "special", text: lang_text(400) });
 
 	await dialog(
-		(entry ? "Permission Entry for " : "Add Permission for ") + acl.path,
+		entry ? lang_text(401, acl.path) : lang_text(402, acl.path),
 		function(body)
 		{
 			const	grid = make("div", "form_grid");
@@ -1504,28 +1768,28 @@ async function
 			if (sid && !find_account(sid))
 				options.unshift({ value: sid, text: entry ? account_label(entry.account) : sid });
 
-			account_select = field(grid, "Principal:", select_input("dlg_account", options, sid || ""));
-			type_select = field(grid, "Type:", select_input("dlg_type", [
-				{ value: "allow", text: "Allow" },
-				{ value: "deny", text: "Deny" }
+			account_select = field(grid, lang_text(403), select_input("dlg_account", options, sid || ""));
+			type_select = field(grid, lang_text(404), select_input("dlg_type", [
+				{ value: "allow", text: lang_text(326) },
+				{ value: "deny", text: lang_text(327) }
 			], entry ? entry.type : "allow"));
-			rights_select = field(grid, "Permissions:", select_input("dlg_rights", rights_options, entry ? entry.rights : "modify"));
+			rights_select = field(grid, lang_text(405), select_input("dlg_rights", rights_options, entry ? entry.rights : "modify"));
 			if (acl.is_dir)
 			{
-				applies_select = field(grid, "Applies to:", select_input("dlg_applies", Object.keys(applies_names).map(
+				applies_select = field(grid, lang_text(406), select_input("dlg_applies", Object.keys(applies_names).map(
 					function(key)
 					{
-						return ({ value: key, text: applies_names[key] });
+						return ({ value: key, text: lang_text(applies_names[key]) });
 					}
 				), entry ? entry.applies : "all"));
 			}
 			body.appendChild(grid);
 			if (entry)
-				body.appendChild(make("p", "hint", "This replaces only this entry. Other entries of the same account stay."));
+				body.appendChild(make("p", "hint", lang_text(407)));
 		},
 		[
-			{ text: "OK", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		],
 		async function(value)
 		{
@@ -1545,7 +1809,7 @@ async function
 			if (entry)
 				args.expect = { sid: entry.account.sid, mask: entry.mask, flags: entry.flags };
 
-			return (await acl_change("acl.save", args, "Permissions saved"));
+			return (await acl_change("acl.save", args, lang_text(408)));
 		}
 	);
 }
@@ -1557,14 +1821,14 @@ async function
 
 	if (
 		!entry ||
-		!await confirm_box("Remove Permission", "Remove the " + entry_type_text(entry).toLowerCase() + " entry for " + account_label(entry.account) + "?", "Remove")
+		!await confirm_box(lang_text(409), lang_text(410, entry_type_text(entry).toLocaleLowerCase(lang), account_label(entry.account)), lang_text(34))
 	)
 		return ;
 
 	await acl_change("acl.delete", {
 		index: entry.index,
 		expect: { sid: entry.account.sid, mask: entry.mask, flags: entry.flags }
-	}, "Permission removed");
+	}, lang_text(411));
 }
 
 /* THE CHECKBOX ASKS THE SAME QUESTION WINDOWS 7 ASKED */
@@ -1578,23 +1842,23 @@ async function
 
 	if (acl_inherit.checked)
 	{
-		await acl_change("acl.inheritance", { enabled: true }, "Inheritance turned on");
+		await acl_change("acl.inheritance", { enabled: true }, lang_text(412));
 		return ;
 	}
 	answer = await dialog(
-		"Windows Security",
+		lang_text(413),
 		function(body)
 		{
 			const	row = make("div", "message_row");
 
 			row.appendChild(make("span", "message_icon warning"));
-			row.appendChild(make("p", "", "You are stopping this object from inheriting permissions from its parent.\n\nCopy: keep the inherited permissions as entries of its own.\nRemove: drop them, keeping only the entries set on this object."));
+			row.appendChild(make("p", "", lang_text(414)));
 			body.appendChild(row);
 		},
 		[
-			{ text: "Copy", value: "copy", is_default: true },
-			{ text: "Remove", value: "remove" },
-			{ text: "Cancel", value: null }
+			{ text: lang_text(35), value: "copy", is_default: true },
+			{ text: lang_text(34), value: "remove" },
+			{ text: lang_text(13), value: null }
 		]
 	);
 	if (!answer)
@@ -1602,7 +1866,7 @@ async function
 		acl_inherit.checked = true;
 		return ;
 	}
-	await acl_change("acl.inheritance", { enabled: false, keep: answer === "copy" }, "Inheritance turned off");
+	await acl_change("acl.inheritance", { enabled: false, keep: answer === "copy" }, lang_text(415));
 }
 
 async function
@@ -1614,25 +1878,25 @@ async function
 		return ;
 
 	await dialog(
-		"Change Owner",
+		lang_text(416),
 		function(body)
 		{
 			const	grid = make("div", "form_grid");
 
-			select = field(grid, "New owner:", select_input("dlg_owner", account_options(["user", "group"]), acl.owner ? acl.owner.sid : ""));
+			select = field(grid, lang_text(417), select_input("dlg_owner", account_options(["user", "group"]), acl.owner ? acl.owner.sid : ""));
 			body.appendChild(grid);
-			body.appendChild(make("p", "hint", "The owner can always change the permissions, even when an entry denies it."));
+			body.appendChild(make("p", "hint", lang_text(418)));
 		},
 		[
-			{ text: "OK", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		],
 		async function(value)
 		{
 			if (!value)
 				return (true);
 
-			return (await acl_change("acl.owner", { sid: select.value }, "Owner changed"));
+			return (await acl_change("acl.owner", { sid: select.value }, lang_text(419)));
 		}
 	);
 }
@@ -1642,18 +1906,18 @@ async function
 {
 	if (
 		!acl ||
-		!await confirm_box("Replace Child Permissions", "Every file and folder inside\n" + acl.path + "\nloses its own permission entries and inherits from this folder.\n\nThis can take a while on big folders, and it cannot be undone from here.", "Replace")
+		!await confirm_box(lang_text(420), lang_text(421, acl.path), lang_text(422))
 	)
 		return ;
 
-	say("Replacing the permissions of everything inside " + acl.path + "…");
-	await acl_change("acl.reset_children", {}, "Child permissions replaced");
+	say(lang_text(423, acl.path));
+	await acl_change("acl.reset_children", {}, lang_text(424));
 }
 
 async function
 	browse(kind)
 {
-	const	path = await usrmngr.browse(kind, kind === "folder" ? "Choose a folder" : "Choose a file");
+	const	path = await usrmngr.browse(kind, kind === "folder" ? lang_text(337) : lang_text(338));
 
 	return (path);
 }
@@ -1728,7 +1992,7 @@ function
 		"click",
 		function()
 		{
-			acl_change("acl.undo", {}, "Last change undone");
+			acl_change("acl.undo", {}, lang_text(425));
 		}
 	);
 	by_id("acl_reset").addEventListener("click", reset_children);
@@ -1798,7 +2062,7 @@ function
 					!window.chrome.webview.postMessageWithAdditionalObjects
 				)
 				{
-					message_box("Drag and Drop", "This WebView2 runtime is too old to tell where a dropped file is. Update Microsoft Edge WebView2, or use File… / Folder….", "warning");
+					message_box(lang_text(37), lang_text(38), "warning");
 					return ;
 				}
 				window.chrome.webview.postMessageWithAdditionalObjects("usrmngr:drop", event.dataTransfer.files);
@@ -1814,7 +2078,7 @@ function
 		{
 			if (!paths || !paths.length)
 			{
-				message_box("Drag and Drop", "Windows did not give the path of the dropped item. Try File… / Folder… instead.", "warning");
+				message_box(lang_text(37), lang_text(39), "warning");
 				return ;
 			}
 			if (dialog_drop)
@@ -1836,7 +2100,10 @@ function
 	return (share.access.map(
 		function(item)
 		{
-			return ((item.type === "deny" ? "Deny " : "") + item.account.name + ": " + share_rights_names[item.rights]);
+			if (item.type === "deny")
+		return (lang_text(514, item.account.name, lang_text(share_rights_names[item.rights])));
+
+	return (item.account.name + ": " + lang_text(share_rights_names[item.rights]));
 		}
 	).join(", "));
 }
@@ -1873,7 +2140,7 @@ function
 	if (!shares.length)
 	{
 		const	row = make("tr", "empty_row");
-		const	cell = make("td", "", "No folders are shared yet.");
+		const	cell = make("td", "", lang_text(515));
 
 		cell.colSpan = 5;
 		row.appendChild(cell);
@@ -1890,7 +2157,7 @@ function
 			row.appendChild(name_cell);
 			row.appendChild(make("td", "", share.path));
 			row.appendChild(make("td", "", access_text(share)));
-			row.appendChild(make("td", "", share.encrypted ? "Yes" : "No"));
+			row.appendChild(make("td", "", share.encrypted ? lang_text(14) : lang_text(15)));
 			row.appendChild(make("td", "", share.connected));
 			if (selected_share === share.name)
 				row.classList.add("highlighted");
@@ -1923,7 +2190,7 @@ function
 
 	by_id("share_access").disabled = !share;
 	by_id("share_encrypt").disabled = !share;
-	by_id("share_encrypt").textContent = (share && share.encrypted) ? "Stop encrypting" : "Encrypt";
+	by_id("share_encrypt").textContent = (share && share.encrypted) ? lang_text(516) : lang_text(502);
 	by_id("share_folder").disabled = !share;
 	by_id("share_delete").disabled = !share;
 }
@@ -1941,7 +2208,7 @@ function
 	selection.addRange(range);
 	doc.execCommand("copy");
 	selection.removeAllRanges();
-	say("Copied");
+	say(lang_text(30));
 }
 
 /* HOW THE OTHER PC CONNECTS, THE SAME LINES THE OLD .bat PRINTED */
@@ -1958,16 +2225,16 @@ function
 	];
 
 	return (dialog(
-		"Shared",
+		lang_text(517),
 		function(body)
 		{
-			body.appendChild(make("p", "", "The folder is shared as:"));
+			body.appendChild(make("p", "", lang_text(518)));
 			lines.forEach(
 				function(line, index)
 				{
 					const	row = make("div", "form_row");
 					const	code = make("div", "code_line", line);
-					const	button = make("button", "", "Copy");
+					const	button = make("button", "", lang_text(35));
 
 					code.style.flex = "1";
 					button.type = "button";
@@ -1982,12 +2249,12 @@ function
 					row.appendChild(button);
 					body.appendChild(row);
 					if (index === 0)
-						body.appendChild(make("p", "", "On the other PC, in Command Prompt (it asks for the password):"));
+						body.appendChild(make("p", "", lang_text(519)));
 				}
 			);
-			body.appendChild(make("p", "hint", "If the other PC cannot reach it, check that File and Printer Sharing is allowed in the firewall."));
+			body.appendChild(make("p", "hint", lang_text(520)));
 		},
-		[{ text: "OK", value: true, is_default: true }]
+		[{ text: lang_text(12), value: true, is_default: true }]
 	));
 }
 
@@ -2014,12 +2281,12 @@ async function
 	}
 
 	await dialog(
-		"Share a Folder",
+		lang_text(522),
 		function(body)
 		{
 			const	grid = make("div", "form_grid");
 			const	folder_row = make("div", "form_row");
-			const	browse_button = make("button", "", "Browse…");
+			const	browse_button = make("button", "", lang_text(523));
 			const	others = accounts.users.filter(
 				function(user)
 				{
@@ -2051,19 +2318,19 @@ async function
 			folder_row.id = "dlg_share_path_row";
 			folder_row.appendChild(path);
 			folder_row.appendChild(browse_button);
-			grid.appendChild(make("label", "", "Folder:"));
+			grid.appendChild(make("label", "", lang_text(524)));
 			grid.appendChild(folder_row);
-			name = field(grid, "Share name:", text_input("dlg_share_name", ""));
-			account = field(grid, "Who can connect:", select_input("dlg_share_account", account_options(["user", "group"]), first_user ? first_user.sid : ""));
-			rights = field(grid, "Share permission:", select_input("dlg_share_rights", [
-				{ value: "full", text: "Full Control" },
-				{ value: "change", text: "Change" },
-				{ value: "read", text: "Read" }
+			name = field(grid, lang_text(525), text_input("dlg_share_name", ""));
+			account = field(grid, lang_text(526), select_input("dlg_share_account", account_options(["user", "group"]), first_user ? first_user.sid : ""));
+			rights = field(grid, lang_text(527), select_input("dlg_share_rights", [
+				{ value: "full", text: lang_text(511) },
+				{ value: "change", text: lang_text(512) },
+				{ value: "read", text: lang_text(513) }
 			], "full"));
 			body.appendChild(grid);
-			encrypt = check_input(body, "dlg_share_encrypt", "Encrypt the connection (SMB 3)", true);
-			ntfs = check_input(body, "dlg_share_ntfs", "Also give this account Modify permission on the folder", true);
-			body.appendChild(make("p", "hint", "A $ at the end of the name hides the share from network browsing. Drop a folder here to fill in the path."));
+			encrypt = check_input(body, "dlg_share_encrypt", lang_text(528), true);
+			ntfs = check_input(body, "dlg_share_ntfs", lang_text(529), true);
+			body.appendChild(make("p", "hint", lang_text(530)));
 			path.addEventListener("input", suggest_name);
 			name.addEventListener(
 				"input",
@@ -2081,8 +2348,8 @@ async function
 				suggest_name();
 		},
 		[
-			{ text: "Share", value: true, is_default: true },
-			{ text: "Cancel", value: false }
+			{ text: lang_text(521), value: true, is_default: true },
+			{ text: lang_text(13), value: false }
 		],
 		async function(value)
 		{
@@ -2097,7 +2364,7 @@ async function
 				sid: account.value,
 				rights: rights.value,
 				encrypt: encrypt.checked
-			}, "Folder shared as " + name.value.trim());
+			}, lang_text(531, name.value.trim()));
 			if (!res.ok)
 				return (false);
 
@@ -2136,7 +2403,7 @@ async function
 	async function
 		change(sid, rights)
 	{
-		const	res = await run("shares.access", { name: share.name, sid: sid, rights: rights }, "Share access changed");
+		const	res = await run("shares.access", { name: share.name, sid: sid, rights: rights }, lang_text(532));
 
 		if (res.ok)
 		{
@@ -2158,11 +2425,11 @@ async function
 				const	rights_cell = make("td");
 				const	remove_cell = make("td");
 				const	select = select_input("", [
-					{ value: "full", text: "Full Control" },
-					{ value: "change", text: "Change" },
-					{ value: "read", text: "Read" }
+					{ value: "full", text: lang_text(511) },
+					{ value: "change", text: lang_text(512) },
+					{ value: "read", text: lang_text(513) }
 				], item.rights);
-				const	remove = make("button", "", "Remove");
+				const	remove = make("button", "", lang_text(34));
 
 				name_cell.appendChild(icon(item.account.kind));
 				name_cell.appendChild(document.createTextNode(account_label(item.account)));
@@ -2192,16 +2459,16 @@ async function
 	}
 
 	await dialog(
-		"Access to " + share.name,
+		lang_text(533, share.name),
 		function(body)
 		{
 			const	table = make("table", "list_table access_table");
 			const	head = make("thead");
 			const	head_row = make("tr");
 			const	add_row = make("div", "form_row");
-			const	add_button = make("button", "", "Add");
+			const	add_button = make("button", "", lang_text(534));
 
-			["Name", "Permission", ""].forEach(
+			[lang_text(36), lang_text(316), ""].forEach(
 				function(text)
 				{
 					head_row.appendChild(make("th", "", text));
@@ -2214,9 +2481,9 @@ async function
 			body.appendChild(table);
 			add_account = select_input("dlg_add_account", account_options(["user", "group"]), "");
 			add_rights = select_input("dlg_add_rights", [
-				{ value: "full", text: "Full Control" },
-				{ value: "change", text: "Change" },
-				{ value: "read", text: "Read" }
+				{ value: "full", text: lang_text(511) },
+				{ value: "change", text: lang_text(512) },
+				{ value: "read", text: lang_text(513) }
 			], "full");
 			add_button.type = "button";
 			add_button.addEventListener(
@@ -2231,10 +2498,10 @@ async function
 			add_row.appendChild(add_rights);
 			add_row.appendChild(add_button);
 			body.appendChild(add_row);
-			body.appendChild(make("p", "hint", "Changes apply right away. The folder's own permissions are on the Permissions tab."));
+			body.appendChild(make("p", "hint", lang_text(535)));
 			fill();
 		},
-		[{ text: "Close", value: true, is_default: true }]
+		[{ text: lang_text(11), value: true, is_default: true }]
 	);
 }
 
@@ -2246,7 +2513,7 @@ async function
 	if (!share)
 		return ;
 
-	await run("shares.encrypt", { name: share.name, on: !share.encrypted }, share.encrypted ? "Encryption turned off" : "Encryption turned on");
+	await run("shares.encrypt", { name: share.name, on: !share.encrypted }, share.encrypted ? lang_text(536) : lang_text(537));
 	await load_shares();
 }
 
@@ -2257,11 +2524,11 @@ async function
 
 	if (
 		!share ||
-		!await confirm_box("Stop Sharing", "Stop sharing \"" + share.name + "\"?\n\nThe folder and its files stay. " + (share.connected ? share.connected + " connected user(s) will lose access." : ""), "Stop sharing")
+		!await confirm_box(lang_text(538), lang_text(539, share.name, share.connected ? lang_text(540, share.connected) : ""), lang_text(504))
 	)
 		return ;
 
-	if ((await run("shares.delete", { name: share.name }, "Stopped sharing " + share.name)).ok)
+	if ((await run("shares.delete", { name: share.name }, lang_text(541, share.name))).ok)
 	{
 		selected_share = null;
 		await load_shares();
@@ -2382,13 +2649,14 @@ async function
 	keys_start();
 	context_menu_start();
 	popups_start();
+	settings_start();
 	render_acl();
 	apply_state(await usrmngr.state());
 	await load_accounts();
 	if (state.updated && !status_text.textContent)
-		say("Updated to " + state.updated);
+		say(lang_text(29, state.updated));
 	if (!status_text.textContent)
-		say("Ready");
+		say(lang_text(17));
 }
 
 main();

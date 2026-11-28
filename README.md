@@ -20,6 +20,7 @@ Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Set
   - [Users](#users)
   - [Permissions](#permissions)
   - [Shares](#shares)
+  - [Settings](#settings)
 - [How It Works](#how-it-works)
 - [Files](#files)
 - [Licenses](#licenses)
@@ -108,6 +109,18 @@ Inherited entries are grey: change them on the folder they come from, or turn in
 
 After sharing, it shows the `cmdkey` and `net use` lines for the other PC. **It does not touch the firewall.**
 
+## Settings
+
+| Setting                      | Notes                                                          |
+| ---------------------------- | -------------------------------------------------------------- |
+| Glass behind the frame       | The desktop blurred behind the window frame (Windows 10 1809+) |
+| Dialogs in their own windows | They can be moved out of the main window                       |
+| Language                     | Windows' language, English or Türkçe                           |
+| Updates                      | Look for a new version at start, and **Check for updates**     |
+| Developer console            | The page's devtools, like F12                                  |
+
+**Check for updates only looks.** When there is a new version, **Restart and update** opens USRMNGR again, and it updates at that start. The settings are kept in `HKEY_CURRENT_USER\Software\Maximum Tension\USRMNGR`. The About tab has the version, the license, this repository and the help mail.
+
 ---
 
 # How It Works
@@ -140,11 +153,13 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 | `MODULES/WORKER.H`         | The elevated worker and its pipe                                      |
 | `MODULES/POPUPS.H`         | The dialogs as windows of their own                                   |
 | `MODULES/UPDATER.H`        | The auto updater's settings (`updater.c` next to it)                  |
-| `frontend/`                | `index.html`, `style.css`, `script.js` and 7.css                      |
+| `MODULES/SETTINGS.H`       | The Settings tab, kept in the registry                                |
+| `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
+| `frontend/lang.js`         | Every text of the page, in English and Turkish                        |
 | `FRONTEND.H`               | The page as C strings, made by `MAKE.bat`                             |
 | `WEBVIEW/`                 | The webview-c library, as it is used here (MIT; MemoryModule MPL 2.0) |
 | `TOOLS/html2c.c`           | Turns the frontend files into C strings                               |
-| `RESOURCES/app.rc`         | Icon, manifest and the embedded WebView2 loader                       |
+| `RESOURCES/app.rc`         | Icon, manifest, `icon.png` and the embedded WebView2 loader           |
 | `RESOURCES/VERSIONINFO.rc` | The exe's details                                                     |
 | `MAKE.bat`, `MAKE32.bat`   | Build the 64-bit and the 32-bit exe                                   |
 

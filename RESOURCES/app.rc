@@ -5,6 +5,8 @@
  * 1 ICON        the window icon. Any id works: the library takes the first
  *               icon group in the exe, which is also the one Explorer shows.
  * 1 24          RT_MANIFEST: per monitor DPI, common controls v6, UTF-8.
+ * ICON_PNG      icon.png, the 256x256 picture of the title bar and the
+ *               About tab (main.c puts it in the page).
  * WEBVIEW2LOADER  the loader dll, used when built with
  *               -DWEBVIEW2_EMBED_LOADER=1 or -DWEBVIEW2_MEMORY_MODULE=1.
  */
@@ -12,6 +14,8 @@
 1 ICON "app.ico"
 
 1 24 "app.manifest"
+
+ICON_PNG RCDATA "icon.png"
 
 /* Skipped when building with LOADER=array, where the dll comes from a C
    array instead and this resource would only duplicate it. */

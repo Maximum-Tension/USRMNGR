@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - GPL-3.0   :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - GPL-3.0   :: Update - 2026/11/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1732,6 +1732,27 @@ void
 
 	if (THREAD)
 		CloseHandle(THREAD);
+}
+
+int
+	UPDATER_CHECK(char *TAG, size_t TAG_CAP)
+{
+	WCHAR	EXE[MAX_PATH];
+	char	URL[600];
+	char	SHA[80];
+
+	if (TAG_CAP > 0)
+		TAG[0] = '\0';
+
+	if (!LATEST_RELEASE(TAG, TAG_CAP, URL, sizeof(URL), SHA, sizeof(SHA)))
+		return (0);
+
+	GetModuleFileNameW(NULL, EXE, MAX_PATH);
+
+	if (IS_SOURCE_FOLDER(EXE) || !CAN_WRITE_HERE(EXE))
+		return (2);
+
+	return (1);
 }
 /*   /\   #==========================================================#   /\   */
 /*  //\\  |                         THE API                          |  //\\  */

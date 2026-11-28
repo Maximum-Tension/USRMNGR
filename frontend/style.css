@@ -112,7 +112,7 @@ html[data-alpha="1"]:not([data-maximized="1"]) .app_window
 	         width: 16px;
 	        height: 16px;
 	       display: inline-block;
-	    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='10.5' cy='4.5' r='2.5' fill='%237A9CC6'/%3E%3Cpath d='M6 14c0-2.8 2-4.6 4.5-4.6S15 11.2 15 14z' fill='%237A9CC6'/%3E%3Ccircle cx='5.5' cy='5' r='3' fill='%232F6DB5'/%3E%3Cpath d='M0.5 15c0-3.2 2.2-5.3 5-5.3s5 2.1 5 5.3z' fill='%232F6DB5'/%3E%3C/svg%3E") no-repeat center;
+	    background: var(--icon) no-repeat center / contain;
 	  margin-right: 6px;
 	vertical-align: -3px;
 }
@@ -682,4 +682,157 @@ html[data-maximized="1"] .edge
 .access_table
 {
 	width: 100%;
+}
+
+/*
+** DROP-DOWN LISTS LIKE WINDOWS 7'S: THE OPEN LIST IS WHITE WITH A THIN DARK
+** FRAME AND A SMALL SHADOW, THE ITEM UNDER THE MOUSE IN THE SYSTEM BLUE.
+** 7.css ONLY STYLES THE CLOSED BOX; THE LIST NEEDS appearance: base-select
+** (CHROMIUM 135+). AN OLDER RUNTIME KEEPS ITS OWN LIST.
+*/
+@supports (appearance: base-select)
+{
+	select:not([multiple]),
+	select:not([multiple])::picker(select)
+	{
+		appearance: base-select;
+	}
+
+	select:not([multiple])
+	{
+		 min-height: 23px;
+		align-items: center;
+	}
+
+	/* 7.css DRAWS THE ARROW AS A BACKGROUND */
+	select:not([multiple])::picker-icon
+	{
+		display: none;
+	}
+
+	select:not([multiple])::picker(select)
+	{
+		    margin: 0;
+		    border: 1px solid #646464;
+		   padding: 0;
+		 min-width: anchor-size(width);
+		background: #FFF;
+		box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.3);
+		max-height: 300px;
+		box-sizing: border-box;
+	}
+
+	select:not([multiple]) option
+	{
+		       font: var(--w7-font);
+		      color: #000;
+		     border: 0;
+		     cursor: default;
+		    padding: 1px 4px;
+		 min-height: 0;
+		 background: #FFF;
+		line-height: 16px;
+	}
+
+	select:not([multiple]) option::checkmark
+	{
+		display: none;
+	}
+
+	select:not([multiple]) option:hover,
+	select:not([multiple]) option:focus-visible
+	{
+		     color: #FFF;
+		   outline: 0;
+		background: #3399FF;
+	}
+
+	select:not([multiple]) option:disabled
+	{
+		     color: #6D6D6D;
+		background: #FFF;
+	}
+}
+
+/* SETTINGS: WINDOWS 7 GROUP BOXES, ONE UNDER THE OTHER */
+.settings_page
+{
+	           gap: 10px;
+	       display: flex;
+	       padding: 10px;
+	    overflow-y: auto;
+	flex-direction: column;
+}
+
+.settings_page fieldset
+{
+	margin: 0;
+}
+
+.settings_page .field-row
+{
+	        gap: 6px;
+	    display: flex;
+	 min-height: 23px;
+	align-items: center;
+}
+
+.setting_hint
+{
+	margin: 0 0 6px 22px;
+}
+
+#set_check_text
+{
+	margin-left: 6px;
+}
+
+/* ABOUT: THE PICTURE, ITS NAME, THEN THE SMALL PRINT, ALL IN THE MIDDLE */
+.about_page
+{
+	        display: flex;
+	     overflow-y: auto;
+	    align-items: center;
+	justify-content: center;
+}
+
+.about_box
+{
+	   padding: 16px;
+	 max-width: 460px;
+	text-align: center;
+}
+
+.about_icon
+{
+	     width: 128px;
+	    height: 128px;
+	    margin: 0 auto 8px;
+	background: var(--icon) no-repeat center / contain;
+}
+
+.about_name
+{
+	     margin: 0 0 2px;
+	  font-size: 18px;
+	font-weight: normal;
+}
+
+.about_version
+{
+	 color: #555;
+	margin: 0 0 10px;
+}
+
+.about_copyright
+{
+	margin: 10px 0 4px;
+}
+
+.about_buttons
+{
+	            gap: 8px;
+	        display: flex;
+	     margin-top: 14px;
+	justify-content: center;
 }

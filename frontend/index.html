@@ -34,16 +34,19 @@
   <style>/*@7_CSS@*/</style>
   <!-- THE APP'S OWN LAYOUT ON TOP OF IT -->
   <style>/*@STYLE_CSS@*/</style>
+  <!-- THE APP'S PICTURE (RESOURCES\icon.png), PUT IN BY main.c -->
+  <style>:root { --icon: url("/*@ICON_PNG@*/"); }</style>
  </head>
  <body id="body">
   <div class="window active app_window" id="app_window">
-   <!-- THE TITLE BAR: DRAGGING IT MOVES THE WINDOW (SEE win:move IN main.c) -->
+   <!-- THE TITLE BAR: DRAGGING IT MOVES THE WINDOW (SEE win:move IN main.c).
+        7.css DRAWS THE BUTTONS BY THEIR ENGLISH aria-label: ONLY title IS TRANSLATED -->
    <div class="title-bar" id="title_bar">
-    <div class="title-bar-text"><span class="app_icon" aria-hidden="true"></span><span id="title_text">User Manager</span></div>
+    <div class="title-bar-text"><span class="app_icon" aria-hidden="true"></span><span id="title_text" data-lang="0">User Manager</span></div>
     <div class="title-bar-controls">
-     <button type="button" aria-label="Minimize" data-win="min"></button>
-     <button type="button" aria-label="Maximize" data-win="max" id="max_button"></button>
-     <button type="button" aria-label="Close" data-win="close"></button>
+     <button type="button" aria-label="Minimize" title="Minimize" data-lang-title="7" data-win="min"></button>
+     <button type="button" aria-label="Maximize" title="Maximize" data-win="max" id="max_button"></button>
+     <button type="button" aria-label="Close" title="Close" data-lang-title="11" data-win="close"></button>
     </div>
    </div>
    <div class="window-body app_body">
@@ -51,59 +54,61 @@
     <div class="info_bar" id="info_bar" hidden>
      <span class="info_icon" aria-hidden="true"></span>
      <span id="info_text">Read-only: administrator rights were not given.</span>
-     <button type="button" id="elevate_button">Run as administrator…</button>
+     <button type="button" id="elevate_button" data-lang="21">Run as administrator…</button>
     </div>
-    <menu role="tablist" aria-label="Sections" id="tabs">
-     <button type="button" role="tab" aria-selected="true" aria-controls="tab_users">Users</button>
-     <button type="button" role="tab" aria-controls="tab_permissions">Permissions</button>
-     <button type="button" role="tab" aria-controls="tab_shares">Shares</button>
+    <menu role="tablist" aria-label="Sections" data-lang-aria="6" id="tabs">
+     <button type="button" role="tab" aria-selected="true" aria-controls="tab_users" data-lang="1">Users</button>
+     <button type="button" role="tab" aria-controls="tab_permissions" data-lang="2">Permissions</button>
+     <button type="button" role="tab" aria-controls="tab_shares" data-lang="3">Shares</button>
+     <button type="button" role="tab" aria-controls="tab_settings" data-lang="4">Settings</button>
+     <button type="button" role="tab" aria-controls="tab_about" data-lang="5">About</button>
     </menu>
 
     <!-- USERS -->
     <article role="tabpanel" id="tab_users" class="tab_page">
      <div class="toolbar">
-      <button type="button" id="user_new">New user…</button>
-      <button type="button" id="user_edit" disabled>Properties…</button>
-      <button type="button" id="user_password" disabled>Set password…</button>
+      <button type="button" id="user_new" data-lang="100">New user…</button>
+      <button type="button" id="user_edit" data-lang="101" disabled>Properties…</button>
+      <button type="button" id="user_password" data-lang="102" disabled>Set password…</button>
       <button type="button" id="user_toggle" disabled>Disable</button>
-      <button type="button" id="user_delete" disabled>Delete</button>
+      <button type="button" id="user_delete" data-lang="33" disabled>Delete</button>
       <span class="spacer"></span>
-      <button type="button" id="users_refresh">Refresh</button>
+      <button type="button" id="users_refresh" data-lang="31">Refresh</button>
      </div>
      <div class="list_box has-scrollbar">
       <table class="list_table" id="users_table">
        <thead>
-        <tr><th>Name</th><th>Full name</th><th>Description</th><th>Status</th><th>Administrator</th><th>Sign-in screen</th><th>Last logon</th></tr>
+        <tr><th data-lang="36">Name</th><th data-lang="105">Full name</th><th data-lang="106">Description</th><th data-lang="107">Status</th><th data-lang="18">Administrator</th><th data-lang="108">Sign-in screen</th><th data-lang="109">Last logon</th></tr>
        </thead>
        <tbody id="users_body"></tbody>
       </table>
      </div>
-     <p class="hint">Double-click a user to change it. Their groups, options and sign-in screen visibility are in Properties.</p>
+     <p class="hint" data-lang="110">Double-click a user to change it. Their groups, options and sign-in screen visibility are in Properties.</p>
     </article>
 
     <!-- PERMISSIONS -->
     <article role="tabpanel" id="tab_permissions" class="tab_page" hidden>
      <div class="path_bar">
-      <label for="path_input">Object name:</label>
-      <input type="text" id="path_input" placeholder="Drop a file or folder here, or type a path" spellcheck="false"/>
-      <button type="button" id="path_open">Open</button>
-      <button type="button" id="path_file">File…</button>
-      <button type="button" id="path_folder">Folder…</button>
+      <label for="path_input" data-lang="300">Object name:</label>
+      <input type="text" id="path_input" placeholder="Drop a file or folder here, or type a path" data-lang-placeholder="301" spellcheck="false"/>
+      <button type="button" id="path_open" data-lang="302">Open</button>
+      <button type="button" id="path_file" data-lang="303">File…</button>
+      <button type="button" id="path_folder" data-lang="304">Folder…</button>
      </div>
      <div class="perm_layout">
       <aside class="accounts_pane">
-       <p class="pane_title">Group or user names:</p>
+       <p class="pane_title" data-lang="305">Group or user names:</p>
        <div class="searchbox">
-        <input type="search" id="account_search" placeholder="Search" aria-label="Search accounts"/>
+        <input type="search" id="account_search" placeholder="Search" data-lang-placeholder="306" aria-label="Search accounts" data-lang-aria="307"/>
         <button type="button" aria-label="search"></button>
        </div>
-       <ul role="listbox" class="account_list has-scrollbar" id="account_list" aria-label="Accounts"></ul>
-       <p class="hint">Drag an account onto the permissions list to give it access.</p>
+       <ul role="listbox" class="account_list has-scrollbar" id="account_list" aria-label="Accounts" data-lang-aria="308"></ul>
+       <p class="hint" data-lang="309">Drag an account onto the permissions list to give it access.</p>
       </aside>
       <section class="acl_pane" id="acl_pane">
        <div class="drop_zone" id="drop_zone">
         <span class="drop_icon" aria-hidden="true"></span>
-        <p class="drop_title">Drop a file or folder here</p>
+        <p class="drop_title" data-lang="310">Drop a file or folder here</p>
         <p class="hint" id="drop_hint">or use File… / Folder… above</p>
        </div>
        <div class="acl_view" id="acl_view" hidden>
@@ -111,29 +116,29 @@
          <span class="object_icon" id="object_icon" aria-hidden="true"></span>
          <span class="object_path" id="object_path"></span>
          <span class="spacer"></span>
-         <span>Owner: <b id="owner_name">-</b></span>
-         <button type="button" id="owner_change">Change…</button>
+         <span><span data-lang="313">Owner:</span> <b id="owner_name">-</b></span>
+         <button type="button" id="owner_change" data-lang="314">Change…</button>
         </div>
         <div class="list_box has-scrollbar acl_list" id="acl_list">
          <table class="list_table" id="acl_table">
           <thead>
-           <tr><th>Type</th><th>Name</th><th>Permission</th><th>Inherited from</th><th>Applies to</th></tr>
+           <tr><th data-lang="315">Type</th><th data-lang="36">Name</th><th data-lang="316">Permission</th><th data-lang="317">Inherited from</th><th data-lang="318">Applies to</th></tr>
           </thead>
           <tbody id="acl_body"></tbody>
          </table>
         </div>
         <div class="toolbar">
-         <button type="button" id="acl_add">Add…</button>
-         <button type="button" id="acl_edit" disabled>Edit…</button>
-         <button type="button" id="acl_remove" disabled>Remove</button>
+         <button type="button" id="acl_add" data-lang="319">Add…</button>
+         <button type="button" id="acl_edit" data-lang="320" disabled>Edit…</button>
+         <button type="button" id="acl_remove" data-lang="34" disabled>Remove</button>
          <span class="spacer"></span>
-         <button type="button" id="acl_undo" disabled>Undo last change</button>
+         <button type="button" id="acl_undo" data-lang="321" disabled>Undo last change</button>
         </div>
         <div class="acl_options">
          <input type="checkbox" id="acl_inherit"/>
-         <label for="acl_inherit">Include inheritable permissions from this object's parent</label>
+         <label for="acl_inherit" data-lang="322">Include inheritable permissions from this object's parent</label>
          <span class="spacer"></span>
-         <button type="button" id="acl_reset">Replace all child permissions…</button>
+         <button type="button" id="acl_reset" data-lang="323">Replace all child permissions…</button>
         </div>
        </div>
       </section>
@@ -143,28 +148,94 @@
     <!-- SHARES -->
     <article role="tabpanel" id="tab_shares" class="tab_page" hidden>
      <div class="toolbar">
-      <button type="button" id="share_new">Share a folder…</button>
-      <button type="button" id="share_access" disabled>Access…</button>
+      <button type="button" id="share_new" data-lang="500">Share a folder…</button>
+      <button type="button" id="share_access" data-lang="501" disabled>Access…</button>
       <button type="button" id="share_encrypt" disabled>Encrypt</button>
-      <button type="button" id="share_folder" disabled>Folder permissions</button>
-      <button type="button" id="share_delete" disabled>Stop sharing</button>
+      <button type="button" id="share_folder" data-lang="503" disabled>Folder permissions</button>
+      <button type="button" id="share_delete" data-lang="504" disabled>Stop sharing</button>
       <span class="spacer"></span>
-      <button type="button" id="shares_refresh">Refresh</button>
+      <button type="button" id="shares_refresh" data-lang="31">Refresh</button>
      </div>
      <div class="list_box has-scrollbar">
       <table class="list_table" id="shares_table">
        <thead>
-        <tr><th>Share name</th><th>Folder</th><th>Who can connect</th><th>Encrypted</th><th>Connected</th></tr>
+        <tr><th data-lang="505">Share name</th><th data-lang="506">Folder</th><th data-lang="507">Who can connect</th><th data-lang="508">Encrypted</th><th data-lang="509">Connected</th></tr>
        </thead>
        <tbody id="shares_body"></tbody>
       </table>
      </div>
-     <p class="hint">Someone connecting needs both: access to the share here, and permission on the folder (Permissions tab). The firewall is not changed.</p>
+     <p class="hint" data-lang="510">Someone connecting needs both: access to the share here, and permission on the folder (Permissions tab). The firewall is not changed.</p>
+    </article>
+
+    <!-- SETTINGS (KEPT IN THE REGISTRY BY MODULES/SETTINGS.H) -->
+    <article role="tabpanel" id="tab_settings" class="tab_page settings_page" hidden>
+     <fieldset>
+      <legend data-lang="600">Appearance</legend>
+      <div class="field-row">
+       <input type="checkbox" id="set_glass"/>
+       <label for="set_glass" data-lang="601">Glass behind the window frame</label>
+      </div>
+      <p class="hint setting_hint" data-lang="602">The desktop shows through the frame, blurred. Needs Windows 10 (1809) or newer.</p>
+      <div class="field-row">
+       <input type="checkbox" id="set_popups"/>
+       <label for="set_popups" data-lang="603">Open dialogs in windows of their own</label>
+      </div>
+      <p class="hint setting_hint" data-lang="604">They can be moved out of the main window. Off: they open inside it.</p>
+      <p class="hint setting_hint" id="set_no_alpha" data-lang="605" hidden>This WebView2 runtime can not draw a transparent window, so these are off.</p>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="606">Language</legend>
+      <div class="field-row">
+       <label for="set_language" data-lang="607">Language:</label>
+       <select id="set_language">
+        <option value="" data-lang="608">Windows' language</option>
+        <option value="en">English</option>
+        <option value="tr">Türkçe</option>
+       </select>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="609">Updates</legend>
+      <div class="field-row">
+       <input type="checkbox" id="set_updates"/>
+       <label for="set_updates" data-lang="610">Look for a new version when User Manager starts</label>
+      </div>
+      <p class="hint setting_hint" data-lang="611">It only updates when it opens, never while you work.</p>
+      <div class="field-row">
+       <button type="button" id="set_check" data-lang="612">Check for updates</button>
+       <span id="set_check_text"></span>
+       <button type="button" id="set_restart" data-lang="615" hidden>Restart and update</button>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="619">Developer</legend>
+      <div class="field-row">
+       <button type="button" id="set_devtools" data-lang="620">Open developer console</button>
+      </div>
+      <p class="hint setting_hint" data-lang="621">The page's console, elements and network, like F12 in a browser.</p>
+     </fieldset>
+    </article>
+
+    <!-- ABOUT -->
+    <article role="tabpanel" id="tab_about" class="tab_page about_page" hidden>
+     <div class="about_box">
+      <div class="about_icon" role="img" aria-label="User Manager" data-lang-aria="0"></div>
+      <h2 class="about_name" data-lang="0">User Manager</h2>
+      <p class="about_version">USRMNGR · <span id="about_version"></span></p>
+      <p data-lang="701">Local users, file and folder permissions, and shared folders in one window.</p>
+      <p class="about_copyright">© 2026 Teoman Deniz · Maximum Tension Lab.</p>
+      <p class="hint" data-lang="702">Open source, under the MIT license.</p>
+      <p class="hint" data-lang="703">Built with webview-c, the Microsoft Edge WebView2 loader and 7.css.</p>
+      <div class="about_buttons">
+       <button type="button" id="about_github" data-lang="704">Source code on GitHub</button>
+       <button type="button" id="about_mail" data-lang="705">Help: help@maximum-tension.com</button>
+      </div>
+     </div>
     </article>
    </div>
    <div class="status-bar">
-    <p class="status-bar-field" id="status_mode">Starting…</p>
-    <p class="status-bar-field status_text" id="status_text">Ready</p>
+    <p class="status-bar-field" id="status_mode" data-lang="16">Starting…</p>
+    <p class="status-bar-field status_text" id="status_text"></p>
    </div>
   </div>
 
@@ -181,6 +252,7 @@
   <!-- DIALOGS ARE BUILT BY script.js INSIDE THIS LAYER -->
   <div class="modal_layer" id="modal_layer" hidden></div>
 
+  <script>/*@LANG_JS@*/</script>
   <script>/*@SCRIPT_JS@*/</script>
  </body>
 </html>
