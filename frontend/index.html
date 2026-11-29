@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/11/27      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/11/27      |#-->
+<!--#|    Update | 2026/11/29      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en">
@@ -60,6 +60,9 @@
      <button type="button" role="tab" aria-selected="true" aria-controls="tab_users" data-lang="1">Users</button>
      <button type="button" role="tab" aria-controls="tab_permissions" data-lang="2">Permissions</button>
      <button type="button" role="tab" aria-controls="tab_shares" data-lang="3">Shares</button>
+     <button type="button" role="tab" aria-controls="tab_printers" data-lang="40">Printers</button>
+     <button type="button" role="tab" aria-controls="tab_sessions" data-lang="41">Connected PCs</button>
+     <button type="button" role="tab" aria-controls="tab_servers" data-lang="42">Servers</button>
      <button type="button" role="tab" aria-controls="tab_settings" data-lang="4">Settings</button>
      <button type="button" role="tab" aria-controls="tab_about" data-lang="5">About</button>
     </menu>
@@ -165,6 +168,91 @@
       </table>
      </div>
      <p class="hint" data-lang="510">Someone connecting needs both: access to the share here, and permission on the folder (Permissions tab). The firewall is not changed.</p>
+    </article>
+    <!-- PRINTERS: THIS PC'S, AND THE ONES IT USES FROM OTHER COMPUTERS (MODULES/PRINTERS.H) -->
+    <article role="tabpanel" id="tab_printers" class="tab_page" hidden>
+     <div class="toolbar wrap_toolbar">
+      <button type="button" id="printer_connect" data-lang="800">Connect to a shared printer…</button>
+      <button type="button" id="printer_share" data-lang="801" disabled>Share…</button>
+      <button type="button" id="printer_remove" data-lang="34" disabled>Remove</button>
+      <button type="button" id="printer_default" data-lang="802" disabled>Set as default</button>
+      <button type="button" id="printer_test" data-lang="803" disabled>Test page</button>
+      <button type="button" id="printer_queue" data-lang="804" disabled>Queue</button>
+      <span class="spacer"></span>
+      <button type="button" id="printer_fixes" data-lang="805">Sharing for older Windows…</button>
+      <button type="button" id="printers_refresh" data-lang="31">Refresh</button>
+     </div>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="printers_table">
+       <thead>
+        <tr><th data-lang="36">Name</th><th data-lang="806">Where</th><th data-lang="807">Driver</th><th data-lang="808">Port</th><th data-lang="809">Shared as</th><th data-lang="107">Status</th><th data-lang="810">Jobs</th></tr>
+       </thead>
+       <tbody id="printers_body"></tbody>
+      </table>
+     </div>
+     <p class="hint" data-lang="811">Windows 11 sharing to Windows 7: on the PC that shares, use Sharing for older Windows. On the PC that connects, Connect to a shared printer can use that PC's own driver.</p>
+    </article>
+
+    <!-- THE COMPUTERS USING THIS PC'S SHARES NOW (MODULES/NETWORK.H) -->
+    <article role="tabpanel" id="tab_sessions" class="tab_page" hidden>
+     <div class="toolbar">
+      <button type="button" id="session_disconnect" data-lang="900" disabled>Disconnect</button>
+      <button type="button" id="file_close" data-lang="901" disabled>Close file</button>
+      <span class="spacer"></span>
+      <button type="button" id="sessions_refresh" data-lang="31">Refresh</button>
+     </div>
+     <p class="pane_title" data-lang="914">Computers connected to this PC:</p>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="sessions_table">
+       <thead>
+        <tr><th data-lang="902">Computer</th><th data-lang="903">Address</th><th data-lang="904">MAC address</th><th data-lang="905">Signed in as</th><th data-lang="906">Open files</th><th data-lang="907">Connected for</th><th data-lang="908">Idle</th></tr>
+       </thead>
+       <tbody id="sessions_body"></tbody>
+      </table>
+     </div>
+     <p class="pane_title" data-lang="915">Open files:</p>
+     <div class="list_box small_list has-scrollbar">
+      <table class="list_table" id="files_table">
+       <thead>
+        <tr><th data-lang="909">File</th><th data-lang="910">User</th><th data-lang="911">Access</th><th data-lang="912">Locks</th></tr>
+       </thead>
+       <tbody id="files_body"></tbody>
+      </table>
+     </div>
+     <p class="hint" data-lang="913">A user in red signed in with an administrator account of this PC. Give each person an account of their own (Users tab), so nobody can delete someone else's files.</p>
+    </article>
+
+    <!-- THE SERVERS THIS PC IS CONNECTED TO, LIKE "net use" (MODULES/NETWORK.H) -->
+    <article role="tabpanel" id="tab_servers" class="tab_page" hidden>
+     <div class="toolbar">
+      <button type="button" id="server_connect" data-lang="950">Connect…</button>
+      <button type="button" id="use_disconnect" data-lang="900" disabled>Disconnect</button>
+      <button type="button" id="server_signout" data-lang="951" disabled>Sign out of server</button>
+      <span class="spacer"></span>
+      <button type="button" id="servers_refresh" data-lang="31">Refresh</button>
+     </div>
+     <p class="info_bar" id="servers_elevated" data-lang="961" hidden>This window runs as administrator, so these are the administrator's connections, not the ones Explorer uses.</p>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="uses_table">
+       <thead>
+        <tr><th data-lang="952">Server</th><th data-lang="953">Connection</th><th data-lang="954">Drive</th><th data-lang="905">Signed in as</th><th data-lang="107">Status</th></tr>
+       </thead>
+       <tbody id="uses_body"></tbody>
+      </table>
+     </div>
+     <div class="pane_row">
+      <p class="pane_title" data-lang="955">Saved passwords:</p>
+      <button type="button" id="saved_forget" data-lang="956" disabled>Forget password</button>
+     </div>
+     <div class="list_box small_list has-scrollbar">
+      <table class="list_table" id="saved_table">
+       <thead>
+        <tr><th data-lang="952">Server</th><th data-lang="910">User</th></tr>
+       </thead>
+       <tbody id="saved_body"></tbody>
+      </table>
+     </div>
+     <p class="hint" data-lang="957">Windows signs in to a server once and uses that user for all of its folders. Sign out of server disconnects everything from it and forgets its saved password, so the next connection asks who you are.</p>
     </article>
 
     <!-- SETTINGS (KEPT IN THE REGISTRY BY MODULES/SETTINGS.H) -->

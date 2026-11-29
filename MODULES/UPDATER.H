@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - GPL-3.0   :: Update - 2026/11/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - GPL-3.0   :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -68,7 +68,7 @@
 # THE SAME DATE AS RESOURCES\VERSIONINFO.RC (WHICH CAN NOT INCLUDE A HEADER):
 # CHANGE BOTH FOR A NEW RELEASE.
 */
-#define UPDATER_VERSION "20.26.11.28" /* THIS EXE: YY.YY.MM.DD (ITS DAY) */
+#define UPDATER_VERSION "20.26.11.29" /* THIS EXE: YY.YY.MM.DD (ITS DAY) */
 #endif /* !UPDATER_VERSION */
 
 #ifndef UPDATER_ASSET

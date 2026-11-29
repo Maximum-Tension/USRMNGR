@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -382,8 +382,1099 @@ function
 	}
 	render_acl();
 	render_shares();
+	render_printers();
+	render_sessions();
+	render_servers();
 	show_mode();
 	show_settings();
+}
+
+/* RADIO BUTTONS: 7.css DRAWS ONE ONLY WITH ITS LABEL RIGHT AFTER IT */
+function
+	radio_input(parent, name, id, text, checked)
+{
+	const	row = make("div", "check_row");
+	const	input = make("input");
+	const	label = make("label", "", text);
+
+	input.type = "radio";
+	input.name = name;
+	input.id = id;
+	input.checked = !!checked;
+	label.htmlFor = id;
+	row.appendChild(input);
+	row.appendChild(label);
+	parent.appendChild(row);
+	return (input);
+}
+
+/* "2 h 5 min", "12 min", "40 s" */
+function
+	duration_text(seconds)
+{
+	const	hours = Math.floor(seconds / 3600);
+	const	minutes = Math.floor((seconds % 3600) / 60);
+
+	if (hours > 0)
+		return (lang_text(919, hours, minutes));
+
+	if (minutes > 0)
+		return (lang_text(920, minutes));
+
+	return (lang_text(921, seconds));
+}
+
+/* "\\HOST" OR "\\HOST\SHARE" -> "HOST" */
+function
+	host_of(text)
+{
+	return (String(text || "").replace(/^\\+/, "").split("\\")[0]);
+}
+
+/* A LOCAL USER WITH ADMINISTRATOR RIGHTS, BY NAME (FROM THE USERS TAB) */
+function
+	is_admin_name(name)
+{
+	if (!accounts || !name)
+		return (false);
+
+	return (accounts.users.some(
+		function(user)
+		{
+			return (user.admin && user.name.toLowerCase() === String(name).toLowerCase());
+		}
+	));
+}
+
+/* A ROW THAT HIGHLIGHTS WHEN CLICKED, LIKE THE OTHER LISTS */
+function
+	list_row(body, cells, is_selected, on_click, on_double)
+{
+	const	row = make("tr");
+
+	cells.forEach(
+		function(cell)
+		{
+			if (typeof(cell) === "string" || typeof(cell) === "number")
+				row.appendChild(make("td", "", String(cell)));
+			else
+				row.appendChild(cell);
+		}
+	);
+	if (is_selected)
+		row.classList.add("highlighted");
+
+	row.addEventListener("click", on_click);
+	if (on_double)
+		row.addEventListener("dblclick", on_double);
+
+	body.appendChild(row);
+	return (row);
+}
+
+function
+	empty_row(body, columns, key)
+{
+	const	row = make("tr", "empty_row");
+	const	cell = make("td", "", lang_text(key));
+
+	cell.colSpan = columns;
+	row.appendChild(cell);
+	body.appendChild(row);
+}
+
+/* PRINTERS */
+
+var		printers = [];
+var		printer_fixes = null;
+var		printer_x64 = true;
+var		selected_printer = null;
+
+function
+	find_printer(name)
+{
+	return (printers.find(
+		function(printer)
+		{
+			return (printer.name === name);
+		}
+	) || null);
+}
+
+/* THE STATUS BITS OF WINDOWS' PRINTER_STATUS_*, THE ONES PEOPLE MEET */
+function
+	printer_status(printer)
+{
+	const	status = printer.status || 0;
+
+	if (printer.connection)
+		return ("");
+
+	if (printer.offline || (status & 0x80))
+		return (lang_text(864));
+
+	if (status & 0x8)
+		return (lang_text(862));
+
+	if (status & 0x10)
+		return (lang_text(863));
+
+	if (status & 0x2)
+		return (lang_text(861));
+
+	if (status & 0x1)
+		return (lang_text(860));
+
+	if (status & 0x400)
+		return (lang_text(866));
+
+	if (status & 0x20000)
+		return (lang_text(865));
+
+	return (lang_text(17));
+}
+
+async function
+	load_printers()
+{
+	const	res = await call("here.printers.list");
+
+	if (!res.ok)
+	{
+		say(res.error, true);
+		return ;
+	}
+	printers = res.data.printers || [];
+	printer_fixes = res.data.fixes || null;
+	printer_x64 = !!res.data.x64;
+	render_printers();
+}
+
+function
+	render_printers()
+{
+	const	body = by_id("printers_body");
+
+	clear(body);
+	if (!printers.length)
+		empty_row(body, 7, 812);
+
+	printers.forEach(
+		function(printer)
+		{
+			const	name_cell = make("td");
+
+			name_cell.appendChild(make("span", "object_icon icon_printer"));
+			name_cell.appendChild(document.createTextNode(printer.name + (printer.default ? " ✓" : "")));
+			list_row(
+				body,
+				[
+					name_cell,
+					printer.connection ? lang_text(867, host_of(printer.server)) : lang_text(868),
+					printer.driver || "",
+					printer.port || "",
+					printer.shared ? printer.share : "",
+					printer_status(printer),
+					printer.connection ? "" : String(printer.jobs)
+				],
+				selected_printer === printer.name,
+				function()
+				{
+					selected_printer = printer.name;
+					render_printers();
+				},
+				function()
+				{
+					printer_window("queue");
+				}
+			);
+		}
+	);
+	update_printer_buttons();
+}
+
+function
+	update_printer_buttons()
+{
+	const	printer = find_printer(selected_printer);
+
+	by_id("printer_share").disabled = !printer || printer.connection;
+	by_id("printer_remove").disabled = !printer;
+	by_id("printer_default").disabled = !printer || printer.default;
+	by_id("printer_test").disabled = !printer;
+	by_id("printer_queue").disabled = !printer;
+}
+
+async function
+	printer_window(what)
+{
+	const	printer = find_printer(selected_printer);
+
+	if (printer || what === "add")
+		await run("here.printers.window", { what: what, name: printer ? printer.name : "" });
+}
+
+async function
+	share_printer_dialog()
+{
+	const	printer = find_printer(selected_printer);
+	var		name;
+	var		answer;
+
+	if (!printer || printer.connection)
+		return ;
+
+	answer = await dialog(
+		lang_text(813, printer.name),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+
+			body.appendChild(grid);
+			name = field(grid, lang_text(525), text_input("dlg_printer_share", printer.share || printer.name.replace(/[\\\/,!]/g, "").slice(0, 80)));
+			body.appendChild(make("p", "hint", lang_text(814)));
+		},
+		[
+			{ text: lang_text(521), value: "share", is_default: true },
+			{ text: lang_text(504), value: "stop" },
+			{ text: lang_text(13), value: null }
+		],
+		async function(value)
+		{
+			if (value === "share" && !name.value.trim())
+				return (false);
+
+			return ((await run("printers.share", { name: printer.name, share: value === "share" ? name.value.trim() : "" }, value === "share" ? lang_text(815, name.value.trim()) : lang_text(816, printer.name))).ok);
+		}
+	);
+	if (answer)
+		await load_printers();
+}
+
+async function
+	remove_printer()
+{
+	const	printer = find_printer(selected_printer);
+	var		res;
+
+	if (!printer || !await confirm_box(lang_text(817), lang_text(818, printer.name), lang_text(34)))
+		return ;
+
+	if (printer.connection)
+		res = await run("here.printers.disconnect", { name: printer.name }, lang_text(819, printer.name));
+	else
+		res = await run("printers.delete", { name: printer.name }, lang_text(819, printer.name));
+	if (res.ok)
+	{
+		selected_printer = null;
+		await load_printers();
+	}
+}
+
+async function
+	default_printer()
+{
+	const	printer = find_printer(selected_printer);
+
+	if (printer && (await run("here.printers.default", { name: printer.name }, lang_text(820, printer.name))).ok)
+		await load_printers();
+}
+
+/* "Windows 7", "Windows 10" ... FROM 601, 1000 AND THE BUILD */
+function
+	windows_name(version, build)
+{
+	const	names = { 601: "7", 602: "8", 603: "8.1" };
+
+	if (version >= 1000)
+		return ("Windows " + (build >= 22000 ? "11" : "10"));
+
+	return ("Windows " + (names[version] || String(version / 100)));
+}
+
+/* THE HOST SIDE: WHAT WINDOWS 11 TURNED OFF FOR OLDER CLIENTS, BACK ON */
+async function
+	fixes_dialog()
+{
+	const	fixes = printer_fixes || {};
+	const	boxes = {};
+	var		answer;
+
+	answer = await dialog(
+		lang_text(821),
+		function(body)
+		{
+			const	list = make("div", "fix_list");
+
+			body.appendChild(make("p", "", lang_text(822)));
+			body.appendChild(make("p", "hint", lang_text(823, windows_name(fixes.version || 0, fixes.build || 0), fixes.build || "?")));
+			body.appendChild(list);
+			[
+				["remote_rpc", 824, 825],
+				["named_pipes", 826, 827],
+				["privacy", 828, 829],
+				["firewall", 830, 831],
+				["lpd", 832, 833]
+			].forEach(
+				function(item)
+				{
+					boxes[item[0]] = check_input(list, "dlg_fix_" + item[0], lang_text(item[1]), item[0] === "lpd" ? fixes.lpd > 0 : !!fixes[item[0]]);
+					list.appendChild(make("p", "hint", lang_text(item[2])));
+				}
+			);
+		},
+		[
+			{ text: lang_text(834), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	args = {};
+			var		res;
+
+			Object.keys(boxes).forEach(
+				function(key)
+				{
+					const	was = key === "lpd" ? fixes.lpd > 0 : !!fixes[key];
+
+					if (boxes[key].checked !== was)
+						args[key] = boxes[key].checked;
+				}
+			);
+			if (!Object.keys(args).length)
+				return (true);
+
+			say(lang_text(835));
+			res = await run("printers.fix", args, lang_text(836));
+			if (res.ok && res.data)
+				printer_fixes = res.data;
+
+			return (res.ok);
+		}
+	);
+	if (answer)
+		await load_printers();
+}
+
+/* THE CLIENT SIDE: A HOST'S PRINTER, WITH THE HOST'S DRIVER OR THIS PC'S OWN */
+async function
+	connect_printer_dialog()
+{
+	var		remote = null;
+	var		parts = {};
+	var		answer;
+
+	/* THE DRIVER OF THIS PC CLOSEST TO THE HOST'S: SAME NAME, OR MOST WORDS */
+	function
+		best_driver(wanted, drivers)
+	{
+		const	words = String(wanted || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+		var		best = "";
+		var		score = 0;
+
+		drivers.forEach(
+			function(driver)
+			{
+				const	name = driver.toLowerCase();
+				var		points = 0;
+
+				if (name === String(wanted || "").toLowerCase())
+					points = 1000;
+				else
+					words.forEach(
+						function(word)
+						{
+							if (name.indexOf(word) >= 0)
+								points += word.length > 3 ? 3 : 1;
+							else if (/[0-9]/.test(word) && word.length > 4 && name.indexOf(word.slice(0, word.length - 2)) >= 0)
+								points += 4; /* THE SAME MODEL FAMILY: P1102 -> "P1100 Series" */
+						}
+					);
+				if (points > score)
+				{
+					score = points;
+					best = driver;
+				}
+			}
+		);
+		if (score < 6)
+			return ("");
+
+		return (best);
+	}
+
+	function
+		chosen_share()
+	{
+		if (!remote)
+			return (null);
+
+		return (remote.printers.find(
+			function(printer)
+			{
+				return (printer.share === parts.printer.value);
+			}
+		) || null);
+	}
+
+	/* THE PARTS THAT DEPEND ON THE PRINTER AND THE WAY */
+	function
+		refresh()
+	{
+		const	share = chosen_share();
+		const	own_driver = !parts.how_windows.checked;
+
+		parts.how_lpr.disabled = !remote || !remote.lpd;
+		if (parts.how_lpr.disabled && parts.how_lpr.checked)
+			parts.how_share.checked = true;
+
+		parts.driver.disabled = !own_driver;
+		parts.driver_row.hidden = !own_driver;
+		parts.host_driver.textContent = share && share.driver ? lang_text(846, remote.host, share.driver) : (share ? lang_text(870) : "");
+		if (share && !parts.name.dataset.typed)
+			parts.name.value = lang_text(851, share.share, remote.host);
+	}
+
+	function
+		fill_drivers(drivers, wanted)
+	{
+		clear(parts.driver);
+		[""].concat(drivers.slice().sort()).forEach(
+			function(driver)
+			{
+				const	option = make("option", "", driver || lang_text(871));
+
+				option.value = driver;
+				parts.driver.appendChild(option);
+			}
+		);
+		parts.driver.value = best_driver(wanted, drivers);
+	}
+
+	async function
+		look()
+	{
+		const	host = host_of(parts.host.value);
+		var		res;
+
+		if (!host)
+			return ;
+
+		parts.status.textContent = lang_text(872, host);
+		parts.look.disabled = true;
+		res = await call("here.printers.remote", { host: host });
+		parts.look.disabled = false;
+		if (!res.ok)
+		{
+			remote = null;
+			parts.status.textContent = res.error;
+			clear(parts.printer);
+			refresh();
+			return ;
+		}
+		remote = res.data;
+		clear(parts.printer);
+		remote.printers.forEach(
+			function(printer)
+			{
+				const	option = make("option", "", printer.share + (printer.driver ? " (" + printer.driver + ")" : ""));
+
+				option.value = printer.share;
+				parts.printer.appendChild(option);
+			}
+		);
+		if (!remote.printers.length)
+			parts.status.textContent = lang_text(873, remote.host);
+		else
+			parts.status.textContent = lang_text(874, remote.host, remote.printers.length) + (remote.lpd ? " " + lang_text(875) : "");
+		fill_drivers(remote.drivers || [], remote.printers.length ? remote.printers[0].driver : "");
+		refresh();
+	}
+
+	async function
+		install_driver()
+	{
+		const	share = chosen_share();
+		const	installed = await driver_dialog(share ? share.driver : "");
+
+		if (installed)
+			await look();
+	}
+
+	function
+		search_driver()
+	{
+		const	share = chosen_share();
+		const	fixes = printer_fixes || {};
+		const	driver = (share && share.driver) || parts.printer.value || "";
+
+		if (driver)
+			window.webview.send("app:search:" + driver + " driver " + windows_name(fixes.version || 0, fixes.build || 0) + (printer_x64 ? " 64-bit" : " 32-bit"));
+	}
+
+	answer = await dialog(
+		lang_text(880),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+			const	host_row = make("div", "field_with_button");
+			const	choices = make("div", "choice_list");
+			const	buttons = make("div", "driver_buttons");
+			const	driver_grid = make("div", "form_grid");
+			const	login = make("div", "form_grid");
+
+			body.appendChild(grid);
+			parts.host = text_input("dlg_printer_host", "");
+			parts.host.placeholder = "\\\\HOST";
+			parts.host.setAttribute("data-own-enter", ""); /* ENTER LOOKS IT UP */
+			parts.look = make("button", "", lang_text(881));
+			parts.look.type = "button";
+			host_row.id = "dlg_printer_host_row";
+			host_row.appendChild(parts.host);
+			host_row.appendChild(parts.look);
+			grid.appendChild(make("label", "", lang_text(902) + ":"));
+			grid.appendChild(host_row);
+			parts.printer = field(grid, lang_text(837), select_input("dlg_printer_share", [], ""));
+			parts.status = make("p", "hint", lang_text(876));
+			body.appendChild(parts.status);
+			body.appendChild(make("p", "pane_title", lang_text(838)));
+			body.appendChild(choices);
+			parts.how_windows = radio_input(choices, "dlg_how", "dlg_how_windows", lang_text(839), false);
+			choices.appendChild(make("p", "hint", lang_text(840)));
+			parts.how_share = radio_input(choices, "dlg_how", "dlg_how_share", lang_text(841), true);
+			choices.appendChild(make("p", "hint", lang_text(842)));
+			parts.how_lpr = radio_input(choices, "dlg_how", "dlg_how_lpr", lang_text(843), false);
+			choices.appendChild(make("p", "hint", lang_text(844)));
+			parts.driver_row = make("div");
+			parts.driver_row.appendChild(driver_grid);
+			parts.driver = field(driver_grid, lang_text(845), select_input("dlg_printer_driver", [], ""));
+			parts.host_driver = make("p", "hint", "");
+			parts.driver_row.appendChild(parts.host_driver);
+			[[847, install_driver], [848, search_driver], [849, function() { printer_window("add"); }]].forEach(
+				function(pair)
+				{
+					const	button = make("button", "", lang_text(pair[0]));
+
+					button.type = "button";
+					button.addEventListener("click", pair[1]);
+					buttons.appendChild(button);
+				}
+			);
+			parts.driver_row.appendChild(buttons);
+			body.appendChild(parts.driver_row);
+			body.appendChild(login);
+			parts.name = field(login, lang_text(850), text_input("dlg_printer_name", ""));
+			parts.user = field(login, lang_text(964), text_input("dlg_printer_user", ""));
+			parts.password = field(login, lang_text(205), text_input("dlg_printer_password", "", "password"));
+			body.appendChild(make("p", "hint", lang_text(852)));
+			parts.look.addEventListener("click", look);
+			parts.host.addEventListener(
+				"keydown",
+				function(event)
+				{
+					if (event.key !== "Enter")
+						return ;
+
+					event.preventDefault();
+					event.stopPropagation();
+					look();
+				}
+			);
+			parts.name.addEventListener(
+				"input",
+				function()
+				{
+					parts.name.dataset.typed = "1";
+				}
+			);
+			[parts.printer, parts.how_windows, parts.how_share, parts.how_lpr].forEach(
+				function(node)
+				{
+					node.addEventListener(
+						"change",
+						function()
+						{
+							const	share = chosen_share();
+
+							if (node === parts.printer && share && remote)
+								fill_drivers(remote.drivers || [], share.driver);
+							refresh();
+						}
+					);
+				}
+			);
+			fill_drivers([], "");
+			refresh();
+		},
+		[
+			{ text: lang_text(968), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	share = chosen_share();
+			const	host = remote ? remote.host : "";
+			var		res;
+
+			if (!share)
+			{
+				await message_box(lang_text(880), lang_text(877), "warning");
+				return (false);
+			}
+			if (!parts.how_windows.checked && !parts.driver.value)
+			{
+				await message_box(lang_text(880), lang_text(854), "warning");
+				return (false);
+			}
+			if (parts.user.value.trim())
+			{
+				res = await run("here.credentials.add", { target: host, user: parts.user.value.trim(), password: parts.password.value });
+				if (!res.ok)
+					return (false);
+			}
+			if (parts.how_windows.checked)
+				res = await run("here.printers.connect", { path: "\\\\" + host + "\\" + share.share }, lang_text(853, share.share));
+			else
+				res = await run(
+					"printers.add",
+					{
+						name: parts.name.value.trim() || lang_text(851, share.share, host),
+						driver: parts.driver.value,
+						how: parts.how_lpr.checked ? "lpr" : "share",
+						host: host,
+						queue: share.share
+					},
+					lang_text(853, parts.name.value.trim() || share.share)
+				);
+			return (res.ok);
+		}
+	);
+	if (answer)
+		await load_printers();
+}
+
+/* A DRIVER FROM A FOLDER: THE .inf, AND THE MODEL NAME WRITTEN IN IT */
+async function
+	driver_dialog(model)
+{
+	var		inf;
+	var		name;
+	var		answer;
+
+	answer = await dialog(
+		lang_text(855),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+			const	row = make("div", "field_with_button");
+			const	browse = make("button", "", lang_text(523));
+
+			body.appendChild(grid);
+			inf = text_input("dlg_driver_inf", "");
+			browse.type = "button";
+			row.id = "dlg_driver_inf_row";
+			row.appendChild(inf);
+			row.appendChild(browse);
+			grid.appendChild(make("label", "", lang_text(856)));
+			grid.appendChild(row);
+			name = field(grid, lang_text(857), text_input("dlg_driver_name", model || ""));
+			body.appendChild(make("p", "hint", lang_text(858)));
+			browse.addEventListener(
+				"click",
+				async function()
+				{
+					const	path = await usrmngr.browse("file", lang_text(856));
+
+					if (path)
+						inf.value = path;
+				}
+			);
+		},
+		[
+			{ text: lang_text(859), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			if (!/\.inf$/i.test(inf.value.trim()) || !name.value.trim())
+			{
+				await message_box(lang_text(855), lang_text(878), "warning");
+				return (false);
+			}
+			return ((await run("printers.driver", { inf: inf.value.trim(), driver: name.value.trim() }, lang_text(879, name.value.trim()))).ok);
+		}
+	);
+	return (!!answer);
+}
+
+function
+	printers_start()
+{
+	by_id("printer_connect").addEventListener("click", connect_printer_dialog);
+	by_id("printer_share").addEventListener("click", share_printer_dialog);
+	by_id("printer_remove").addEventListener("click", remove_printer);
+	by_id("printer_default").addEventListener("click", default_printer);
+	by_id("printer_test").addEventListener(
+		"click",
+		function()
+		{
+			printer_window("test");
+		}
+	);
+	by_id("printer_queue").addEventListener(
+		"click",
+		function()
+		{
+			printer_window("queue");
+		}
+	);
+	by_id("printer_fixes").addEventListener("click", fixes_dialog);
+	by_id("printers_refresh").addEventListener("click", load_printers);
+}
+
+/* COMPUTERS CONNECTED TO THIS PC */
+
+var		sessions = [];
+var		open_files = [];
+var		selected_session = null; /* "COMPUTER|USER" */
+var		selected_file = null;
+
+function
+	session_key(session)
+{
+	return (session.computer + "|" + session.user);
+}
+
+async function
+	load_sessions()
+{
+	const	res = await call("sessions.list");
+
+	if (!res.ok)
+	{
+		say(res.error, true);
+		sessions = [];
+		open_files = [];
+	}
+	else
+	{
+		sessions = res.data.sessions || [];
+		open_files = res.data.files || [];
+	}
+	render_sessions();
+}
+
+function
+	render_sessions()
+{
+	const	body = by_id("sessions_body");
+	const	files = by_id("files_body");
+	const	session = sessions.find(
+		function(item)
+		{
+			return (session_key(item) === selected_session);
+		}
+	) || null;
+
+	clear(body);
+	clear(files);
+	if (!sessions.length)
+		empty_row(body, 7, 916);
+
+	sessions.forEach(
+		function(item)
+		{
+			const	user_cell = make("td", "", item.guest ? lang_text(923) : item.user);
+
+			if (is_admin_name(item.user))
+			{
+				user_cell.classList.add("admin_user");
+				user_cell.title = lang_text(922);
+			}
+			list_row(
+				body,
+				[
+					make("td", "", item.name || "-"),
+					item.address,
+					item.mac || "-",
+					user_cell,
+					String(item.opens),
+					duration_text(item.seconds),
+					duration_text(item.idle)
+				],
+				session_key(item) === selected_session,
+				function()
+				{
+					selected_session = session_key(item);
+					selected_file = null;
+					render_sessions();
+				}
+			);
+		}
+	);
+	open_files.filter(
+		function(file)
+		{
+			return (!session || file.user.toLowerCase() === session.user.toLowerCase());
+		}
+	).forEach(
+		function(file)
+		{
+			list_row(
+				files,
+				[file.path, file.user, file.write ? lang_text(346) : lang_text(344), String(file.locks)],
+				file.id === selected_file,
+				function()
+				{
+					selected_file = file.id;
+					render_sessions();
+				}
+			);
+		}
+	);
+	by_id("session_disconnect").disabled = !session;
+	by_id("file_close").disabled = selected_file === null;
+}
+
+async function
+	disconnect_session()
+{
+	const	session = sessions.find(
+		function(item)
+		{
+			return (session_key(item) === selected_session);
+		}
+	);
+
+	if (!session || !await confirm_box(lang_text(917), lang_text(918, session.name || session.address, session.user), lang_text(900)))
+		return ;
+
+	if ((await run("sessions.disconnect", { computer: session.computer, user: session.user }, lang_text(924, session.name || session.address))).ok)
+	{
+		selected_session = null;
+		await load_sessions();
+	}
+}
+
+async function
+	close_open_file()
+{
+	const	file = open_files.find(
+		function(item)
+		{
+			return (item.id === selected_file);
+		}
+	);
+
+	if (!file || !await confirm_box(lang_text(925), lang_text(926, file.path, file.user), lang_text(901)))
+		return ;
+
+	if ((await run("files.close", { id: file.id }, lang_text(927))).ok)
+	{
+		selected_file = null;
+		await load_sessions();
+	}
+}
+
+function
+	sessions_start()
+{
+	by_id("session_disconnect").addEventListener("click", disconnect_session);
+	by_id("file_close").addEventListener("click", close_open_file);
+	by_id("sessions_refresh").addEventListener("click", load_sessions);
+}
+
+/* SERVERS THIS PC IS CONNECTED TO */
+
+var		uses = [];
+var		saved_passwords = [];
+var		selected_use = null;
+var		selected_saved = null;
+
+async function
+	load_servers()
+{
+	const	res = await call("here.uses.list");
+
+	if (!res.ok)
+	{
+		say(res.error, true);
+		return ;
+	}
+	uses = res.data.uses || [];
+	saved_passwords = res.data.saved || [];
+	by_id("servers_elevated").hidden = !res.data.elevated;
+	render_servers();
+}
+
+/* USE_OK, USE_PAUSED, USE_SESSLOST, USE_NETERR, USE_CONN, USE_RECONN */
+function
+	use_status(status)
+{
+	const	keys = [17, 860, 958, 861, 959, 959];
+
+	return (lang_text(keys[status] || 861));
+}
+
+function
+	render_servers()
+{
+	const	body = by_id("uses_body");
+	const	saved = by_id("saved_body");
+	const	use = uses.find(
+		function(item)
+		{
+			return (item.remote === selected_use);
+		}
+	) || null;
+
+	clear(body);
+	clear(saved);
+	if (!uses.length)
+		empty_row(body, 5, 960);
+
+	uses.forEach(
+		function(item)
+		{
+			const	user_cell = make("td", "", item.user || lang_text(962));
+
+			list_row(
+				body,
+				[item.server, item.remote, item.local || "", user_cell, use_status(item.status)],
+				item.remote === selected_use,
+				function()
+				{
+					selected_use = item.remote;
+					render_servers();
+				}
+			);
+		}
+	);
+	if (!saved_passwords.length)
+		empty_row(saved, 2, 963);
+
+	saved_passwords.forEach(
+		function(item)
+		{
+			list_row(
+				saved,
+				[item.target, item.user],
+				item.target === selected_saved,
+				function()
+				{
+					selected_saved = item.target;
+					render_servers();
+				}
+			);
+		}
+	);
+	by_id("use_disconnect").disabled = !use;
+	by_id("server_signout").disabled = !use && !selected_saved;
+	by_id("saved_forget").disabled = !selected_saved;
+}
+
+async function
+	disconnect_use()
+{
+	if (selected_use && (await run("here.uses.delete", { name: selected_use }, lang_text(965, selected_use))).ok)
+	{
+		selected_use = null;
+		await load_servers();
+	}
+}
+
+async function
+	signout_server()
+{
+	const	use = uses.find(
+		function(item)
+		{
+			return (item.remote === selected_use);
+		}
+	);
+	const	server = use ? use.server : selected_saved;
+	var		res;
+
+	if (!server || !await confirm_box(lang_text(951), lang_text(966, server), lang_text(951)))
+		return ;
+
+	res = await run("here.server.signout", { server: server }, lang_text(967, server));
+	if (res.ok)
+	{
+		selected_use = null;
+		selected_saved = null;
+		await load_servers();
+	}
+}
+
+async function
+	forget_saved()
+{
+	if (selected_saved && (await run("here.credentials.delete", { target: selected_saved }, lang_text(969, selected_saved))).ok)
+	{
+		selected_saved = null;
+		await load_servers();
+	}
+}
+
+/* CONNECTS AS SOMEONE: THE OLD CONNECTIONS TO THAT SERVER GO FIRST (main.c) */
+async function
+	connect_server_dialog()
+{
+	var		remote;
+	var		user;
+	var		password;
+	var		drive;
+	var		save;
+	var		answer;
+
+	answer = await dialog(
+		lang_text(970),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+			const	letters = [{ value: "", text: lang_text(971) }];
+			var		code;
+
+			for (code = 90; code >= 68; code--)
+				letters.push({ value: String.fromCharCode(code) + ":", text: String.fromCharCode(code) + ":" });
+			body.appendChild(grid);
+			remote = field(grid, lang_text(972), text_input("dlg_server_remote", ""));
+			remote.placeholder = "\\\\SERVER\\Share";
+			user = field(grid, lang_text(964), text_input("dlg_server_user", ""));
+			user.placeholder = "SERVER\\user";
+			password = field(grid, lang_text(205), text_input("dlg_server_password", "", "password"));
+			drive = field(grid, lang_text(973), select_input("dlg_server_drive", letters, ""));
+			save = check_input(body, "dlg_server_save", lang_text(974), true);
+			body.appendChild(make("p", "hint", lang_text(975)));
+		},
+		[
+			{ text: lang_text(968), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	address = remote.value.trim().replace(/\//g, "\\").replace(/\\+$/, "");
+
+			return ((await run(
+				"here.uses.connect",
+				{ remote: address, user: user.value.trim(), password: password.value, local: drive.value, save: save.checked },
+				lang_text(976, address)
+			)).ok);
+		}
+	);
+	if (answer)
+		await load_servers();
+}
+
+function
+	servers_start()
+{
+	by_id("server_connect").addEventListener("click", connect_server_dialog);
+	by_id("use_disconnect").addEventListener("click", disconnect_use);
+	by_id("server_signout").addEventListener("click", signout_server);
+	by_id("saved_forget").addEventListener("click", forget_saved);
+	by_id("servers_refresh").addEventListener("click", load_servers);
 }
 
 /* SETTINGS AND ABOUT */
@@ -615,7 +1706,8 @@ function
 				else if (
 					event.key === "Enter" &&
 					event.target.tagName !== "BUTTON" &&
-					event.target.tagName !== "TEXTAREA"
+					event.target.tagName !== "TEXTAREA" &&
+					!event.target.hasAttribute("data-own-enter")
 				)
 				{
 					main_button = buttons.find(
@@ -1178,6 +2270,12 @@ function
 	);
 	if (panel_id === "tab_shares")
 		load_shares();
+	else if (panel_id === "tab_printers")
+		load_printers();
+	else if (panel_id === "tab_sessions")
+		load_sessions();
+	else if (panel_id === "tab_servers")
+		load_servers();
 }
 
 function
@@ -2645,6 +3743,9 @@ async function
 	users_start();
 	permissions_start();
 	shares_start();
+	printers_start();
+	sessions_start();
+	servers_start();
 	drop_start();
 	keys_start();
 	context_menu_start();

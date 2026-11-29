@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -87,6 +87,36 @@
  * static int	CMD_SHARES_ENCRYPT(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_SHARES_DELETE(wv_value *, S_JSON *, char *, size_t);
  */
+#include "NETWORK.H"
+/******* """""""""""
+ * static int	CMD_HERE_USES_LIST(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_USES_DELETE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_USES_CONNECT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_SERVER_SIGNOUT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_CREDENTIALS_ADD(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_CREDENTIALS_DELETE(
+ * 	wv_value *, S_JSON *, char *, size_t
+ * );
+ * static int	CMD_SESSIONS_LIST(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_SESSIONS_DISCONNECT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_FILES_CLOSE(wv_value *, S_JSON *, char *, size_t);
+ */
+#include "PRINTERS.H"
+/******* """"""""""""
+ * static int	CMD_HERE_PRINTERS_LIST(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_PRINTERS_REMOTE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_PRINTERS_CONNECT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_PRINTERS_DISCONNECT(
+ * 	wv_value *, S_JSON *, char *, size_t
+ * );
+ * static int	CMD_HERE_PRINTERS_DEFAULT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_PRINTERS_WINDOW(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_PRINTERS_SHARE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_PRINTERS_DELETE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_PRINTERS_FIX(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_PRINTERS_ADD(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_PRINTERS_DRIVER(wv_value *, S_JSON *, char *, size_t);
+ */
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* *************************** [v] THE TABLE [v] **************************** */
@@ -140,6 +170,27 @@ static const S_COMMAND G_COMMANDS[] = {
 	{ "shares.access", &CMD_SHARES_ACCESS },
 	{ "shares.encrypt", &CMD_SHARES_ENCRYPT },
 	{ "shares.delete", &CMD_SHARES_DELETE },
+	{ "sessions.list", &CMD_SESSIONS_LIST },
+	{ "sessions.disconnect", &CMD_SESSIONS_DISCONNECT },
+	{ "files.close", &CMD_FILES_CLOSE },
+	{ "printers.share", &CMD_PRINTERS_SHARE },
+	{ "printers.delete", &CMD_PRINTERS_DELETE },
+	{ "printers.fix", &CMD_PRINTERS_FIX },
+	{ "printers.add", &CMD_PRINTERS_ADD },
+	{ "printers.driver", &CMD_PRINTERS_DRIVER },
+	/* "here.": ALWAYS IN THE WINDOW'S PROCESS, NEVER THE HELPER (main.c) */
+	{ "here.uses.list", &CMD_HERE_USES_LIST },
+	{ "here.uses.delete", &CMD_HERE_USES_DELETE },
+	{ "here.uses.connect", &CMD_HERE_USES_CONNECT },
+	{ "here.server.signout", &CMD_HERE_SERVER_SIGNOUT },
+	{ "here.credentials.add", &CMD_HERE_CREDENTIALS_ADD },
+	{ "here.credentials.delete", &CMD_HERE_CREDENTIALS_DELETE },
+	{ "here.printers.list", &CMD_HERE_PRINTERS_LIST },
+	{ "here.printers.remote", &CMD_HERE_PRINTERS_REMOTE },
+	{ "here.printers.connect", &CMD_HERE_PRINTERS_CONNECT },
+	{ "here.printers.disconnect", &CMD_HERE_PRINTERS_DISCONNECT },
+	{ "here.printers.default", &CMD_HERE_PRINTERS_DEFAULT },
+	{ "here.printers.window", &CMD_HERE_PRINTERS_WINDOW },
 	{ NULL, NULL }
 };
 /* *************************** [^] THE TABLE [^] **************************** */

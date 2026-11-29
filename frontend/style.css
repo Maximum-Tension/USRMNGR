@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -259,6 +259,11 @@ html[data-alpha="1"]:not([data-maximized="1"]) .app_window
 .icon_file
 {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h7l3 3v11H3z' fill='%23FFF' stroke='%237F8EA3'/%3E%3Cpath d='M10 1v3h3' fill='none' stroke='%237F8EA3'/%3E%3C/svg%3E") no-repeat center;
+}
+
+.icon_printer
+{
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h8v4H4z' fill='%23FFF' stroke='%237F8EA3'/%3E%3Cpath d='M1 5h14v7H1z' fill='%23A9B4C2' stroke='%235C6B7E'/%3E%3Cpath d='M4 10h8v5H4z' fill='%23FFF' stroke='%237F8EA3'/%3E%3Ccircle cx='12.5' cy='7' r='0.9' fill='%2338B000'/%3E%3C/svg%3E") no-repeat center;
 }
 
 /* PERMISSIONS */
@@ -835,4 +840,72 @@ html[data-maximized="1"] .edge
 	        display: flex;
 	     margin-top: 14px;
 	justify-content: center;
+}
+
+/* A TOOLBAR WITH MANY BUTTONS GOES ON TWO LINES IN A NARROW WINDOW */
+.wrap_toolbar
+{
+	  row-gap: 4px;
+	flex-wrap: wrap;
+}
+
+/* THE LOWER, SMALLER LIST OF A TAB WITH TWO */
+.small_list
+{
+	  flex: 0 0 auto;
+	height: 110px;
+}
+
+.pane_row
+{
+	            gap: 8px;
+	        display: flex;
+	    flex-shrink: 0;
+	    align-items: center;
+	justify-content: space-between;
+}
+
+/* AN ADMINISTRATOR ACCOUNT USED FROM ANOTHER COMPUTER */
+.admin_user
+{
+	      color: #C00000;
+	font-weight: bold;
+}
+
+/* THE CONNECT DIALOGS: A FIELD WITH ITS BUTTON, AND THE CHOICES BELOW */
+.field_with_button
+{
+	    gap: 6px;
+	display: flex;
+}
+
+.field_with_button input
+{
+	flex: 1;
+}
+
+.choice_list
+{
+	           gap: 2px;
+	        margin: 6px 0;
+	       display: flex;
+	flex-direction: column;
+}
+
+.choice_list .hint
+{
+	margin: 0 0 4px 22px;
+}
+
+.driver_buttons
+{
+	      gap: 6px;
+	   margin: 4px 0 8px;
+	  display: flex;
+	flex-wrap: wrap;
+}
+
+.fix_list .hint
+{
+	margin: 0 0 6px 22px;
 }

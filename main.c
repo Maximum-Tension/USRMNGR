@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -43,6 +43,12 @@
 \******************************************************************************/
 
 /* **************************** [v] INCLUDES [v] **************************** */
+/* BEFORE windows.h, OR IT BRINGS THE OLD winsock.h (MODULES/NETWORK.H) */
+#include <winsock2.h>
+/******* """"""""""""
+ * int	WSAStartup(WORD, LPWSADATA);
+ * int	WSACleanup(void);
+ */
 #include "WEBVIEW/WEBVIEW.H"
 /******* """""""""""""""""""
  * struct webview;
@@ -516,7 +522,17 @@ static DWORD WINAPI
 	char	*ANSWER;
 
 	CALL = (S_CALL *)PARAMETER;
-	ANSWER = WORKER_CALL(CALL->REQUEST);
+	ANSWER = NULL;
+
+	/*
+	# "here." COMMANDS STAY IN THIS PROCESS: WINDOWS KEEPS CONNECTIONS, SAVED
+	# PASSWORDS AND PRINTER CONNECTIONS PER SIGN-IN, AND THE HELPER IS ANOTHER
+	# ONE (MAYBE EVEN ANOTHER USER)
+	*/
+	if (strncmp(CALL->REQUEST, "{\"cmd\":\"here.", 13) == 0)
+		ANSWER = COMMAND_RUN(CALL->REQUEST);
+	else
+		ANSWER = WORKER_CALL(CALL->REQUEST);
 
 	if (ANSWER == NULL)
 	{
@@ -886,7 +902,48 @@ static void
 	EDGE->webview->lpVtbl->OpenDevToolsWindow(EDGE->webview);
 }
 
-/* "app:restart", "app:devtools", "app:github", "app:mail" */
+/* "app:search:TEXT": A WEB SEARCH IN THE DEFAULT BROWSER (A PRINTER DRIVER) */
+static void
+	LOCALFUNCTION__WEB_SEARCH(const char *TEXT)
+{
+	static const char	HEX[] = "0123456789ABCDEF";
+	char				URL[1024];
+	wchar_t				WIDE[1024];
+	size_t				AT;
+	unsigned char		BYTE;
+
+	strcpy(URL, "https://www.google.com/search?q=");
+	AT = strlen(URL);
+
+	while ((*TEXT != '\0') && (AT + 4 < sizeof(URL)))
+	{
+		BYTE = (unsigned char)*TEXT++;
+
+		if (
+			((BYTE >= 'A') && (BYTE <= 'Z')) ||
+			((BYTE >= 'a') && (BYTE <= 'z')) ||
+			((BYTE >= '0') && (BYTE <= '9')) ||
+			(BYTE == '-') ||
+			(BYTE == '.')
+		)
+			URL[AT++] = (char)BYTE;
+		else if (BYTE == ' ')
+			URL[AT++] = '+';
+		else
+		{
+			URL[AT++] = '%';
+			URL[AT++] = HEX[BYTE >> 4];
+			URL[AT++] = HEX[BYTE & 0XF];
+		}
+	}
+
+	URL[AT] = '\0';
+
+	if (MultiByteToWideChar(CP_UTF8, 0, URL, -1, WIDE, 1024) > 0)
+		ShellExecuteW(NULL, L"open", WIDE, NULL, NULL, SW_SHOWNORMAL);
+}
+
+/* "app:restart", "app:devtools", "app:github", "app:mail", "app:search:" */
 static void
 	LOCALFUNCTION__APP_COMMAND(struct webview *WINDOW, const char *WHAT)
 {
@@ -912,6 +969,8 @@ static void
 			NULL,
 			SW_SHOWNORMAL
 		);
+	else if (strncmp(WHAT, "search:", 7) == 0)
+		LOCALFUNCTION__WEB_SEARCH(WHAT + 7);
 }
 
 /* THE GLASS FOLLOWS ITS SETTING (ONLY WHEN THE PAGE DRAWS THE FRAME) */

@@ -2,7 +2,7 @@
  <img src="https://raw.githubusercontent.com/Maximum-Tension/USRMNGR/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
 </p>
 
-**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions and network shares, in one small exe built on **webview-c**.
+**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions, network shares, printers and network connections, in one small exe built on **webview-c**.
 
 Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Settings and Advanced Sharing, and Home editions do not even have the first one. I had a `.bat` that created a share user. This replaces it with a window: drag a folder in, drag a user onto it, done.
 
@@ -20,6 +20,9 @@ Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Set
   - [Users](#users)
   - [Permissions](#permissions)
   - [Shares](#shares)
+  - [Printers](#printers)
+  - [Connected PCs](#connected-pcs)
+  - [Servers](#servers)
   - [Settings](#settings)
 - [How It Works](#how-it-works)
 - [Files](#files)
@@ -109,6 +112,45 @@ Inherited entries are grey: change them on the folder they come from, or turn in
 
 After sharing, it shows the `cmdkey` and `net use` lines for the other PC. **It does not touch the firewall.**
 
+## Printers
+
+| Action                         | Notes                                                                 |
+| ------------------------------ | --------------------------------------------------------------------- |
+| Connect to a shared printer    | Three ways, see below; saves the other PC's user and password         |
+| Share / Stop sharing           | The share name other computers see                                    |
+| Remove                         | A local printer, or a connection to another PC's printer              |
+| Set as default, Test page      | Windows' own test page                                                |
+| Queue                          | Windows' print queue window                                           |
+| Sharing for older Windows      | On the PC that shares: what Windows 11 turned off for Windows 7 and 8 |
+
+**A Windows 11 PC sharing to a Windows 7 PC fails** with `0x00000709`, `0x00000040`, `0x0000011b`, "this operation is not supported" or "a print job could not be created". Two sides fix it:
+
+* **On the PC that shares, Sharing for older Windows.** Named pipes for the spooler again (Windows 11 22H2 and later listen on TCP only), the spooler's remote endpoint, File and Printer Sharing in the firewall, and the LPD print service on TCP 515 (opened for the local network only). The spooler restarts. **"Allow clients without RPC privacy" fixes `0x0000011b`, but it lowers the protection Microsoft added after PrintNightmare.** Use it only on a network you trust.
+* **On the PC that connects, Connect to a shared printer.** Windows' way asks the other PC for its driver, and that is what breaks between Windows 11 and Windows 7. So the other two ways use **this PC's own driver**: a local printer whose port is `\\HOST\Printer`, or an LPR port to the other PC's LPD service. Only the print jobs go over the network.
+
+A driver for this PC comes from **Install from a folder** (the maker's `.inf`), **Search the web** (the model, this Windows and 32 or 64 bit) or **Windows' driver list** (the Add Printer wizard, with Windows Update). The other PC's driver is never copied over, because a Windows 11 driver often does not work on Windows 7.
+
+## Connected PCs
+
+The computers using this PC's shares now, like `net session`: the computer's name (asked from it over NetBIOS), its address and MAC address, the user it signed in as, its open files, and how long it has been connected and idle.
+
+**A user in red signed in with an administrator account of this PC.** When everyone connects to a server as Administrator, anyone can delete anyone's files. Give each person their own account on the Users tab.
+
+**Disconnect** drops a computer, and **Close file** closes one file it has open. Both lose unsaved changes on that computer.
+
+## Servers
+
+The servers this PC is connected to, like `net use`, with the user each connection signed in as, and the passwords Windows saved for them (`cmdkey`).
+
+| Action             | Notes                                                                     |
+| ------------------ | ------------------------------------------------------------------------- |
+| Connect            | A folder as another user, an optional drive letter, remember the password |
+| Disconnect         | One connection                                                            |
+| Sign out of server | Every connection to it, and its saved password                            |
+| Forget password    | One saved password                                                        |
+
+**Windows signs in to a server once, and uses that user for all of its folders.** Closing the Explorer window does not sign out, and Windows refuses a second user on the same server (error 1219). **Sign out of server** is the missing log off button. These run in the window itself, not in the administrator copy, because connections belong to the user who made them.
+
 ## Settings
 
 | Setting                      | Notes                                                          |
@@ -128,8 +170,10 @@ After sharing, it shows the `cmdkey` and `net use` lines for the other PC. **It 
 ```text
 USRMNGR.exe (you)              USRMNGR.exe --worker (administrator)
   window, page, drag and drop    NetUser*, NetLocalGroup*, NetShare*,
-  usrmngr.call(...)  ---pipe-->  Get/SetNamedSecurityInfo, privileges
-                     <--JSON---
+  usrmngr.call(...)  ---pipe-->  Get/SetNamedSecurityInfo, privileges,
+                     <--JSON---  NetSession*, NetFile*, printers, firewall
+  usrmngr.call("here.*")
+    NetUse*, Cred*, printer connections, in the window itself
 ```
 
 Windows blocks drag and drop from Explorer into an elevated window. So the window stays a normal process and starts a second copy of itself with "Run as administrator", once. Both ends check the other's process ID before trusting the pipe.
@@ -154,6 +198,8 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 | `MODULES/POPUPS.H`         | The dialogs as windows of their own                                   |
 | `MODULES/UPDATER.H`        | The auto updater's settings (`updater.c` next to it)                  |
 | `MODULES/SETTINGS.H`       | The Settings tab, kept in the registry                                |
+| `MODULES/NETWORK.H`        | Connected PCs, servers and saved passwords                            |
+| `MODULES/PRINTERS.H`       | Printers, drivers and the fixes for older Windows                     |
 | `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
 | `frontend/lang.js`         | Every text of the page, in English and Turkish                        |
 | `FRONTEND.H`               | The page as C strings, made by `MAKE.bat`                             |

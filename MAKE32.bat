@@ -23,7 +23,7 @@ set DEBUG=0
 
 set DEFINES=-DWEBVIEW2_EMBED_LOADER=1 -DWEBVIEW2_MEMORY_MODULE=1
 if "%DEBUG%"=="1" set DEFINES=%DEFINES% -DUSRMNGR_DEBUG
-set LIBS=-lole32 -lcomctl32 -loleaut32 -luuid -lgdi32 -lshell32 -ladvapi32 -lnetapi32 -lwinhttp -lbcrypt -luser32
+set LIBS=-lole32 -lcomctl32 -loleaut32 -luuid -lgdi32 -lshell32 -ladvapi32 -lnetapi32 -lwinhttp -lbcrypt -luser32 -lwinspool -lws2_32 -liphlpapi
 
 rem  -static: no libgcc or libwinpthread dll has to sit next to the exe.
 set STATIC=-static
