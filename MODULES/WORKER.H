@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -514,6 +514,11 @@ static int
 		return (2);
 
 	WINDOW = (DWORD)wcstoul(ARGV[3], NULL, 10);
+	/*
+	# THE UAC PROMPT TOOK THE FOREGROUND AND GAVE IT TO THIS NEW PROCESS: PASS
+	# IT ON, OR THE WINDOW OPENS BEHIND THE OTHER WINDOWS
+	*/
+	AllowSetForegroundWindow(WINDOW);
 
 	if (!WaitNamedPipeW(ARGV[2], 5000))
 		return (3);

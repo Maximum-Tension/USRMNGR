@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -512,6 +512,60 @@ static char *
 }
 
 /*
+# A "here." CHANGE THAT WORKED GOES TO THE HELPER'S LOG (MODULES/LOGS.H):
+# THIS WINDOW MAY NOT WRITE THERE. WITH THE WINDOW AS ADMINISTRATOR IT WAS
+# ALREADY WRITTEN BY COMMAND_RUN.
+*/
+static void
+	LOCALFUNCTION__LOG_HERE(const char *REQUEST, const char *ANSWER)
+{
+	wv_value	*ASKED;
+	wv_value	*DONE;
+	const char	*NAME;
+	char		*ARGS;
+	char		*BY;
+	char		*ANSWER_TOO;
+	WCHAR		ME[512];
+	S_JSON		JSON;
+
+	if (G_SELF_ELEVATED || (ANSWER == NULL))
+		return ;
+
+	DONE = wv_parse(ANSWER);
+	ASKED = wv_parse(REQUEST);
+	NAME = wv_string(wv_get(ASKED, "cmd"));
+
+	if (wv_bool(wv_get(DONE, "ok")) && LOGS_IS_CHANGE(NAME))
+	{
+		LOGS_ME(ME, 512);
+		BY = WIDE_TO_UTF8(ME);
+		ARGS = wv_json(wv_get(ASKED, "args"));
+		JSON_INIT(&JSON);
+		JSON_OBJECT_BEGIN(&JSON);
+		JSON_KEY(&JSON, "cmd");
+		JSON_STRING(&JSON, "logs.add");
+		JSON_KEY(&JSON, "args");
+		JSON_OBJECT_BEGIN(&JSON);
+		JSON_KEY(&JSON, "cmd");
+		JSON_STRING(&JSON, NAME);
+		JSON_KEY(&JSON, "by");
+		JSON_STRING(&JSON, TEXT_OR(BY, ""));
+		JSON_KEY(&JSON, "args");
+		JSON_RAW(&JSON, TEXT_OR(ARGS, "{}"));
+		JSON_OBJECT_END(&JSON);
+		JSON_OBJECT_END(&JSON);
+		ANSWER_TOO = WORKER_CALL(JSON_TEXT(&JSON));
+		free(ANSWER_TOO);
+		JSON_FREE(&JSON);
+		free(ARGS);
+		free(BY);
+	}
+
+	wv_free(ASKED);
+	wv_free(DONE);
+}
+
+/*
 # EACH CALL GETS ITS OWN THREAD: SLOW ONES (RESETTING A BIG FOLDER TREE)
 # NEVER FREEZE THE WINDOW. THE WORKER LOCK KEEPS THEM IN ORDER.
 */
@@ -530,7 +584,10 @@ static DWORD WINAPI
 	# ONE (MAYBE EVEN ANOTHER USER)
 	*/
 	if (strncmp(CALL->REQUEST, "{\"cmd\":\"here.", 13) == 0)
+	{
 		ANSWER = COMMAND_RUN(CALL->REQUEST);
+		LOCALFUNCTION__LOG_HERE(CALL->REQUEST, ANSWER);
+	}
 	else
 		ANSWER = WORKER_CALL(CALL->REQUEST);
 
@@ -772,6 +829,7 @@ static void
 	const char	*TITLE;
 	char		RESULT[4096];
 	int			FLAGS;
+	int			TYPE;
 	S_JSON		JSON;
 
 	DEFERRED = (S_DEFERRED *)ARGUMENT;
@@ -780,13 +838,16 @@ static void
 	TITLE = wv_string(wv_at(LIST, 1));
 	RESULT[0] = '\0';
 	FLAGS = WEBVIEW_DIALOG_FLAG_FILE;
+	TYPE = WEBVIEW_DIALOG_TYPE_OPEN;
 
 	if ((KIND != NULL) && (strcmp(KIND, "folder") == 0))
 		FLAGS = WEBVIEW_DIALOG_FLAG_DIRECTORY;
+	else if ((KIND != NULL) && (strcmp(KIND, "save") == 0))
+		TYPE = WEBVIEW_DIALOG_TYPE_SAVE;
 
 	webview_dialog(
 		WINDOW,
-		WEBVIEW_DIALOG_TYPE_OPEN,
+		TYPE,
 		FLAGS,
 		TEXT_OR(TITLE, "Open"),
 		NULL,
@@ -806,7 +867,7 @@ static void
 	LOCALFUNCTION__DEFERRED_FREE(DEFERRED);
 }
 
-/* usrmngr.browse("file" | "folder", title) -> A PATH, OR null */
+/* usrmngr.browse("file" | "folder" | "save", title) -> A PATH, OR null */
 static void
 	LOCALFUNCTION__BIND_BROWSE(
 		struct webview *WINDOW,
@@ -1079,13 +1140,15 @@ static void
 /*
 # THE WINDOW CAN NOT GET SMALLER THAN THE PAGE NEEDS: ITS TOOLBARS WOULD
 # OVERLAP. PAGE PIXELS, WITH THE TRANSPARENT EDGE; WINDOWS ASKS ON EVERY
-# RESIZE (WM_GETMINMAXINFO), AFTER THE LIBRARY HAS ANSWERED
+# RESIZE (WM_GETMINMAXINFO), AFTER THE LIBRARY HAS ANSWERED. ITS PLACE AND
+# SIZE ARE SAVED WHEN A MOVE OR RESIZE ENDS, ON MAXIMIZE AND RESTORE, AND
+# WHEN IT CLOSES (MODULES/SETTINGS.H), SO IT OPENS THE SAME WAY NEXT TIME.
 */
 #define LOCALMACRO__MIN_WIDTH 800
 #define LOCALMACRO__MIN_HEIGHT 500
 
 static LRESULT CALLBACK
-	LOCALFUNCTION__MIN_SIZE(
+	LOCALFUNCTION__WINDOW_HOOK(
 		HWND WINDOW,
 		UINT MESSAGE,
 		WPARAM WP,
@@ -1094,13 +1157,32 @@ static LRESULT CALLBACK
 		DWORD_PTR DATA
 	)
 {
+	static int	DRAGGING;
 	LRESULT		RESULT;
 	MINMAXINFO	*INFO;
 	int			DPI;
 
 	(void)ID;
 	(void)DATA;
+
+	if (MESSAGE == WM_DESTROY)
+		SETTINGS_WINDOW_SAVE(WINDOW);
+
 	RESULT = DefSubclassProc(WINDOW, MESSAGE, WP, LP);
+
+	if (MESSAGE == WM_ENTERSIZEMOVE)
+		DRAGGING = 1;
+	else if (MESSAGE == WM_EXITSIZEMOVE)
+	{
+		DRAGGING = 0;
+		SETTINGS_WINDOW_SAVE(WINDOW);
+	}
+	else if (
+		(MESSAGE == WM_SIZE) &&
+		!DRAGGING &&
+		((WP == SIZE_MAXIMIZED) || (WP == SIZE_RESTORED))
+	)
+		SETTINGS_WINDOW_SAVE(WINDOW);
 
 	if (MESSAGE == WM_GETMINMAXINFO)
 	{
@@ -1337,6 +1419,44 @@ static char *
 }
 
 /*
+# THE WINDOW IN FRONT OF THE OTHERS. THE UAC PROMPT FOR THE HELPER TAKES THE
+# FOREGROUND AWAY FROM THIS PROCESS, AND WINDOWS THEN OPENS A NEW WINDOW
+# BEHIND THE OTHERS (ITS TASKBAR BUTTON FLASHES). JOINING THE INPUT OF THE
+# WINDOW IN FRONT FOR A MOMENT LETS SetForegroundWindow WORK.
+*/
+static void
+	LOCALFUNCTION__TO_FRONT(HWND WINDOW)
+{
+	HWND	FRONT;
+	DWORD	FRONT_THREAD;
+	DWORD	MY_THREAD;
+	int		JOINED;
+
+	FRONT = GetForegroundWindow();
+
+	if (FRONT == WINDOW)
+		return ;
+
+	FRONT_THREAD = 0;
+
+	if (FRONT != NULL)
+		FRONT_THREAD = GetWindowThreadProcessId(FRONT, NULL);
+
+	MY_THREAD = GetCurrentThreadId();
+	JOINED = 0;
+
+	if ((FRONT_THREAD != 0) && (FRONT_THREAD != MY_THREAD))
+		JOINED = AttachThreadInput(MY_THREAD, FRONT_THREAD, TRUE);
+
+	BringWindowToTop(WINDOW);
+	SetForegroundWindow(WINDOW);
+	SetActiveWindow(WINDOW);
+
+	if (JOINED)
+		AttachThreadInput(MY_THREAD, FRONT_THREAD, FALSE);
+}
+
+/*
 # index.html WITH 7.css, style.css, lang.js, script.js AND THE APP'S PICTURE
 # PUT IN ITS MARKERS
 */
@@ -1484,7 +1604,22 @@ int
 	}
 
 	G_ALPHA = !webview_runtime_transparency_broken();
-	SetWindowSubclass(G_WINDOW.priv.hwnd, &LOCALFUNCTION__MIN_SIZE, 1, 0);
+	/* THE PAGE IS NOT DRAWN YET: THE JUMP TO THE SAVED PLACE IS NOT SEEN */
+	SETTINGS_WINDOW_RESTORE(
+		G_WINDOW.priv.hwnd,
+		MulDiv(
+			LOCALMACRO__MIN_WIDTH,
+			(int)webview_window_dpi(G_WINDOW.priv.hwnd),
+			96
+		),
+		MulDiv(
+			LOCALMACRO__MIN_HEIGHT,
+			(int)webview_window_dpi(G_WINDOW.priv.hwnd),
+			96
+		)
+	);
+	SetWindowSubclass(G_WINDOW.priv.hwnd, &LOCALFUNCTION__WINDOW_HOOK, 1, 0);
+	LOCALFUNCTION__TO_FRONT(G_WINDOW.priv.hwnd);
 
 	if (G_ALPHA)
 		LOCALFUNCTION__APPLY_GLASS(&G_WINDOW);

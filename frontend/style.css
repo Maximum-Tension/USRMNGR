@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -908,4 +908,65 @@ html[data-maximized="1"] .edge
 .fix_list .hint
 {
 	margin: 0 0 6px 22px;
+}
+
+/* A BAR WITH A LINE OF TEXT AND ITS BUTTONS, SEVERAL OF THEM UNDER EACH OTHER */
+.running_bar
+{
+	  flex-wrap: wrap;
+	flex-shrink: 0;
+}
+
+.running_bar p
+{
+	  flex: 1;
+	margin: 0;
+}
+
+#logs_search
+{
+	width: 180px;
+}
+
+/* A LOG LINE THAT NEEDS A LOOK: A FAILED SIGN-IN, A DELETED FILE */
+.log_warning td
+{
+	color: #C00000;
+}
+
+.log_source
+{
+	color: #6B6B6B;
+}
+
+/* THE MAIL AND LOG SETTINGS DIALOGS: A TITLE ABOVE EACH PART */
+.form_part
+{
+	        margin: 10px 0 4px;
+	   font-weight: bold;
+	 border-bottom: 1px solid #D5DFE5;
+	padding-bottom: 2px;
+}
+
+.form_part:first-child
+{
+	margin-top: 0;
+}
+
+.dialog_columns
+{
+	        gap: 16px;
+	    display: flex;
+	align-items: flex-start;
+}
+
+.dialog_columns > div
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.short_input
+{
+	width: 70px;
 }

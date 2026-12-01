@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -117,6 +117,28 @@
  * static int	CMD_PRINTERS_ADD(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_PRINTERS_DRIVER(wv_value *, S_JSON *, char *, size_t);
  */
+#include "MAIL.H"
+/******* """"""""
+ * static int	CMD_HERE_MAIL_LIST(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_MAIL_SAVE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_MAIL_DELETE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_MAIL_CLOSE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_MAIL_OPEN(wv_value *, S_JSON *, char *, size_t);
+ */
+#include "LOGS.H"
+/******* """"""""
+ * static int	LOGS_IS_CHANGE(const char *);
+ * static void	LOGS_ACTION(const char *, wv_value *, const char *);
+ * static void	LOGS_AFTER_SHARE(wv_value *);
+ * static void	LOGS_ME(WCHAR *, DWORD);
+ * static int	CMD_LOGS_READ(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_SETTINGS(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_CONFIGURE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_ADD(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_EXPORT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_FILE_SAVE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_HERE_OPEN_FOLDER(wv_value *, S_JSON *, char *, size_t);
+ */
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* *************************** [v] THE TABLE [v] **************************** */
@@ -178,6 +200,11 @@ static const S_COMMAND G_COMMANDS[] = {
 	{ "printers.fix", &CMD_PRINTERS_FIX },
 	{ "printers.add", &CMD_PRINTERS_ADD },
 	{ "printers.driver", &CMD_PRINTERS_DRIVER },
+	{ "logs.read", &CMD_LOGS_READ },
+	{ "logs.settings", &CMD_LOGS_SETTINGS },
+	{ "logs.configure", &CMD_LOGS_CONFIGURE },
+	{ "logs.add", &CMD_LOGS_ADD },
+	{ "logs.export", &CMD_LOGS_EXPORT },
 	/* "here.": ALWAYS IN THE WINDOW'S PROCESS, NEVER THE HELPER (main.c) */
 	{ "here.uses.list", &CMD_HERE_USES_LIST },
 	{ "here.uses.delete", &CMD_HERE_USES_DELETE },
@@ -191,11 +218,40 @@ static const S_COMMAND G_COMMANDS[] = {
 	{ "here.printers.disconnect", &CMD_HERE_PRINTERS_DISCONNECT },
 	{ "here.printers.default", &CMD_HERE_PRINTERS_DEFAULT },
 	{ "here.printers.window", &CMD_HERE_PRINTERS_WINDOW },
+	{ "here.mail.list", &CMD_HERE_MAIL_LIST },
+	{ "here.mail.save", &CMD_HERE_MAIL_SAVE },
+	{ "here.mail.delete", &CMD_HERE_MAIL_DELETE },
+	{ "here.mail.close", &CMD_HERE_MAIL_CLOSE },
+	{ "here.mail.open", &CMD_HERE_MAIL_OPEN },
+	{ "here.file.save", &CMD_HERE_FILE_SAVE },
+	{ "here.open.folder", &CMD_HERE_OPEN_FOLDER },
 	{ NULL, NULL }
 };
 /* *************************** [^] THE TABLE [^] **************************** */
 
 /* ********************** [v] RUNNING ONE REQUEST [v] *********************** */
+/*
+# THE PROCESS THAT CAN WRITE THE LOG (THE HELPER, OR A WINDOW STARTED AS
+# ADMINISTRATOR) KEEPS A LINE FOR EVERY CHANGE IT MAKES. THE NORMAL WINDOW
+# SENDS ITS OWN "here." CHANGES TO THE HELPER INSTEAD (main.c).
+*/
+static void
+	LOCALFUNCTION__COMMAND_LOG(const char *NAME, wv_value *ARGS)
+{
+	static int	ELEVATED = -1;
+
+	if (ELEVATED < 0)
+		ELEVATED = PROCESS_IS_ELEVATED();
+
+	if (!ELEVATED || !LOGS_IS_CHANGE(NAME))
+		return ;
+
+	LOGS_ACTION(NAME, ARGS, NULL);
+
+	if (strcmp(NAME, "shares.create") == 0)
+		LOGS_AFTER_SHARE(ARGS);
+}
+
 /* A NEW COPY OF TEXT, OR OF A FIXED ANSWER WHEN MEMORY IS GONE */
 static char *
 	LOCALFUNCTION__COMMAND_COPY(const char *TEXT)
@@ -239,6 +295,10 @@ static char *
 			ERR[0] = '\0';
 			RESULT = G_COMMANDS[INDEX]
 						 .RUN(wv_get(PARSED, "args"), &REPLY, ERR, sizeof(ERR));
+
+			if (RESULT == 0)
+				LOCALFUNCTION__COMMAND_LOG(NAME, wv_get(PARSED, "args"));
+
 			break ;
 		}
 	}

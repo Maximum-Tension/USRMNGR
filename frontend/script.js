@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -385,6 +385,8 @@ function
 	render_printers();
 	render_sessions();
 	render_servers();
+	render_mail();
+	render_logs();
 	show_mode();
 	show_settings();
 }
@@ -1477,6 +1479,1020 @@ function
 	by_id("servers_refresh").addEventListener("click", load_servers);
 }
 
+/* MAIL ACCOUNTS */
+
+var		mail_accounts = [];
+var		mail_apps = {};
+var		selected_mail = null;
+
+const	mail_app_names = { outlook: 1012, wlm: 1013, thunderbird: 1014 };
+const	mail_exe_names = { outlook: "Outlook", wlm: "Windows Live Mail", thunderbird: "Thunderbird" };
+
+function
+	find_mail(id)
+{
+	return (mail_accounts.find(
+		function(account)
+		{
+			return (account.id === id);
+		}
+	) || null);
+}
+
+async function
+	load_mail()
+{
+	const	res = await call("here.mail.list");
+
+	if (!res.ok)
+	{
+		say(res.error, true);
+		return ;
+	}
+	mail_accounts = res.data.accounts || [];
+	mail_apps = res.data.apps || {};
+	by_id("mail_elevated").hidden = !res.data.elevated;
+	/* NEW OUTLOOK: ITS ACCOUNTS ARE IN MICROSOFT'S CLOUD, NOT ON THIS PC */
+	by_id("mail_new_outlook").hidden = !(res.data.new_outlook && res.data.new_outlook.found);
+	by_id("mail_new_outlook").textContent = lang_text(res.data.new_outlook && res.data.new_outlook.running ? 1063 : 1064);
+	render_mail();
+}
+
+/* ONE LINE FOR EVERY PROGRAM THAT IS OPEN, WITH ITS CLOSE BUTTON */
+function
+	render_mail_running()
+{
+	const	bar = by_id("mail_running");
+	var		any = false;
+
+	clear(bar);
+	Object.keys(mail_app_names).forEach(
+		function(app)
+		{
+			const	button = make("button", "", lang_text(1016, lang_text(mail_app_names[app])));
+
+			if (!mail_apps[app] || !mail_apps[app].running)
+				return ;
+
+			any = true;
+			button.type = "button";
+			button.addEventListener(
+				"click",
+				function()
+				{
+					close_mail_app(app);
+				}
+			);
+			bar.appendChild(make("p", "", lang_text(1015, lang_text(mail_app_names[app]))));
+			bar.appendChild(button);
+		}
+	);
+	bar.hidden = !any;
+}
+
+function
+	render_mail()
+{
+	const	body = by_id("mail_body");
+
+	clear(body);
+	if (!mail_accounts.length)
+		empty_row(body, 6, 1011);
+
+	mail_accounts.forEach(
+		function(account)
+		{
+			const	program = make("td", "", lang_text(mail_app_names[account.app]));
+
+			if (account.profile)
+				program.appendChild(make("span", "log_source", " (" + account.profile + ")"));
+			list_row(
+				body,
+				[
+					program,
+					account.name || account.email,
+					account.email,
+					account.kind === "exchange" ? lang_text(1060) : account.kind.toUpperCase(),
+					account.kind === "exchange" ? lang_text(1061) : account.in_server + ":" + account.in_port,
+					account.out_server ? account.out_server + ":" + account.out_port : ""
+				],
+				selected_mail === account.id,
+				function()
+				{
+					selected_mail = account.id;
+					render_mail();
+				},
+				function()
+				{
+					edit_mail(account);
+				}
+			);
+		}
+	);
+	render_mail_running();
+	update_mail_buttons();
+}
+
+function
+	update_mail_buttons()
+{
+	const	account = find_mail(selected_mail);
+
+	by_id("mail_edit").disabled = !account || account.kind === "exchange";
+	by_id("mail_remove").disabled = !account || account.app === "outlook";
+	by_id("mail_open").disabled = !account;
+}
+
+/* ASKS THE PROGRAM TO CLOSE (AS ITS X BUTTON) AND WAITS FOR IT */
+async function
+	close_mail_app(app)
+{
+	const	name = lang_text(mail_app_names[app]);
+	var		res;
+
+	say(lang_text(1059, name));
+	res = await call("here.mail.close", { app: app });
+	if (res.ok && !res.data.running)
+		say(lang_text(1017, name));
+	else
+		await message_box(name, lang_text(1018, name), "warning");
+	await load_mail();
+	return (res.ok && !res.data.running);
+}
+
+/* THE PROGRAM IS OPEN: OFFER TO CLOSE IT. FALSE = IT STAYS OPEN */
+async function
+	mail_app_closed(app)
+{
+	const	name = lang_text(mail_app_names[app]);
+
+	if (!mail_apps[app] || !mail_apps[app].running)
+		return (true);
+
+	if (!await confirm_box(name, lang_text(1015, name), lang_text(1016, name)))
+		return (false);
+
+	return (await close_mail_app(app));
+}
+
+/* THE ENCRYPTIONS EACH PROGRAM HAS */
+function
+	mail_security_options(app)
+{
+	const	all = [{ value: "none", text: lang_text(1030) }, { value: "ssl", text: lang_text(1031) }, { value: "starttls", text: lang_text(1032) }, { value: "auto", text: lang_text(1033) }];
+
+	if (app === "wlm")
+		return (all.slice(0, 2));
+
+	if (app === "thunderbird")
+		return (all.slice(0, 3));
+
+	return (all);
+}
+
+/* THE USUAL PORT FOR A PROTOCOL AND ITS ENCRYPTION */
+function
+	mail_port(kind, security)
+{
+	if (kind === "smtp")
+		return (security === "ssl" ? 465 : (security === "starttls" ? 587 : 25));
+
+	if (kind === "pop3")
+		return (security === "ssl" ? 995 : 110);
+
+	return (security === "ssl" ? 993 : 143);
+}
+
+/* THE EDITOR, FOR AN ACCOUNT (OR A NEW THUNDERBIRD ONE: account.id ENDS WITH "|") */
+async function
+	edit_mail(account)
+{
+	const	is_new = account.id.slice(-1) === "|";
+	const	parts = {};
+	var		answer;
+
+	if (account.kind === "exchange")
+	{
+		await message_box(lang_text(1060), lang_text(1062, account.email || account.name), "info");
+		return ;
+	}
+
+	function
+		password_input(id, has_one)
+	{
+		const	input = text_input(id, "", "password");
+
+		input.placeholder = has_one ? lang_text(1041) : lang_text(1042);
+		input.autocomplete = "new-password";
+		return (input);
+	}
+
+	function
+		refresh()
+	{
+		const	own = parts.out_auth.value === "own";
+
+		parts.out_user.disabled = !own;
+		if (parts.out_password)
+			parts.out_password.disabled = !own;
+
+		if (parts.leave)
+			parts.leave.parentNode.hidden = parts.kind.value !== "pop3";
+	}
+
+	/* A NEW ENCRYPTION MOVES A USUAL PORT TO THE NEW USUAL ONE */
+	function
+		follow_port(port, security, kind_of)
+	{
+		var		last = security.value;
+
+		security.addEventListener(
+			"change",
+			function()
+			{
+				if (Number(port.value) === mail_port(kind_of(), last))
+					port.value = mail_port(kind_of(), security.value);
+
+				last = security.value;
+			}
+		);
+	}
+
+	answer = await dialog(
+		is_new ? lang_text(1020) : lang_text(1019) + " - " + lang_text(mail_app_names[account.app]),
+		function(body)
+		{
+			const	columns = make("div", "dialog_columns");
+			const	left = make("div");
+			const	right = make("div");
+			const	top = make("div", "form_grid");
+			const	in_grid = make("div", "form_grid");
+			const	out_grid = make("div", "form_grid");
+			const	security = mail_security_options(account.app);
+
+			body.appendChild(top);
+			parts.name = field(top, lang_text(1021), text_input("dlg_mail_name", account.name));
+			parts.display = field(top, lang_text(1022), text_input("dlg_mail_display", account.display));
+			parts.email = field(top, lang_text(1023), text_input("dlg_mail_email", account.email));
+			parts.kind = field(top, lang_text(1024), select_input("dlg_mail_kind", [{ value: "imap", text: "IMAP" }, { value: "pop3", text: "POP3" }], account.kind));
+			parts.kind.disabled = !is_new;
+			body.appendChild(columns);
+			columns.appendChild(left);
+			columns.appendChild(right);
+			left.appendChild(make("p", "form_part", lang_text(1025)));
+			left.appendChild(in_grid);
+			parts.in_server = field(in_grid, lang_text(1027), text_input("dlg_mail_in_server", account.in_server));
+			parts.in_port = field(in_grid, lang_text(1028), text_input("dlg_mail_in_port", String(account.in_port), "number"));
+			parts.in_port.className = "short_input";
+			parts.in_security = field(in_grid, lang_text(1029), select_input("dlg_mail_in_security", security, account.in_security));
+			parts.in_user = field(in_grid, lang_text(964), text_input("dlg_mail_in_user", account.in_user));
+			if (account.app !== "thunderbird")
+				parts.password = field(in_grid, lang_text(205), password_input("dlg_mail_password", account.in_password));
+			parts.in_spa = check_input(left, "dlg_mail_spa", account.app === "thunderbird" ? lang_text(1035) : lang_text(1034), account.in_spa);
+			if (account.leave >= 0 || is_new)
+				parts.leave = check_input(left, "dlg_mail_leave", lang_text(1036), account.leave !== 0);
+			right.appendChild(make("p", "form_part", lang_text(1026)));
+			right.appendChild(out_grid);
+			parts.out_server = field(out_grid, lang_text(1027), text_input("dlg_mail_out_server", account.out_server));
+			parts.out_port = field(out_grid, lang_text(1028), text_input("dlg_mail_out_port", String(account.out_port), "number"));
+			parts.out_port.className = "short_input";
+			parts.out_security = field(out_grid, lang_text(1029), select_input("dlg_mail_out_security", security, account.out_security));
+			parts.out_auth = field(out_grid, lang_text(1037), select_input("dlg_mail_out_auth", [{ value: "none", text: lang_text(1038) }, { value: "same", text: lang_text(1039) }, { value: "own", text: lang_text(1040) }], account.out_auth));
+			parts.out_user = field(out_grid, lang_text(964), text_input("dlg_mail_out_user", account.out_user));
+			if (account.app === "outlook")
+				parts.out_password = field(out_grid, lang_text(205), password_input("dlg_mail_out_password", account.out_password));
+			body.appendChild(make("p", "hint", lang_text({ outlook: 1043, wlm: 1045, thunderbird: 1044 }[account.app])));
+			follow_port(
+				parts.in_port,
+				parts.in_security,
+				function()
+				{
+					return (parts.kind.value);
+				}
+			);
+			follow_port(
+				parts.out_port,
+				parts.out_security,
+				function()
+				{
+					return ("smtp");
+				}
+			);
+			parts.kind.addEventListener(
+				"change",
+				function()
+				{
+					parts.in_port.value = mail_port(parts.kind.value, parts.in_security.value);
+					refresh();
+				}
+			);
+			parts.out_auth.addEventListener("change", refresh);
+			refresh();
+		},
+		[
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	args = { app: account.app, id: account.id };
+			var		res;
+
+			if (!parts.email.value.trim() || !parts.in_server.value.trim())
+			{
+				await message_box(lang_text(1019), lang_text(1058), "warning");
+				return (false);
+			}
+			if (!await mail_app_closed(account.app))
+				return (false);
+
+			["name", "display", "email", "in_server", "in_user", "out_server", "out_user"].forEach(
+				function(key)
+				{
+					args[key] = parts[key].value.trim();
+				}
+			);
+			if (!args.name)
+				args.name = args.email;
+			args.kind = parts.kind.value;
+			args.in_port = Number(parts.in_port.value) || mail_port(args.kind, parts.in_security.value);
+			args.out_port = Number(parts.out_port.value) || mail_port("smtp", parts.out_security.value);
+			args.in_security = parts.in_security.value;
+			args.out_security = parts.out_security.value;
+			args.out_auth = parts.out_auth.value;
+			args.in_spa = parts.in_spa.checked;
+			if (parts.leave)
+				args.leave = parts.leave.checked;
+			if (parts.password && parts.password.value)
+				args.password = parts.password.value;
+			if (parts.out_password && parts.out_password.value)
+				args.out_password = parts.out_password.value;
+			res = await run("here.mail.save", args, lang_text(1046, args.name));
+			return (res.ok);
+		}
+	);
+	if (answer)
+		await load_mail();
+}
+
+/* WHICH PROGRAM THE NEW ACCOUNT IS FOR: THUNDERBIRD HERE, THE OTHERS THEIR OWN WAY */
+async function
+	add_mail()
+{
+	const	found = Object.keys(mail_app_names).filter(
+		function(app)
+		{
+			return (mail_apps[app] && mail_apps[app].found);
+		}
+	);
+	const	profiles = (mail_apps.thunderbird && mail_apps.thunderbird.profiles) || [];
+	const	radios = {};
+	var		profile = null;
+	var		answer;
+
+	if (!found.length)
+	{
+		await message_box(lang_text(1050), lang_text(1057), "info");
+		return ;
+	}
+	answer = await dialog(
+		lang_text(1050),
+		function(body)
+		{
+			const	list = make("div", "choice_list");
+			const	grid = make("div", "form_grid");
+
+			body.appendChild(make("p", "", lang_text(1051)));
+			body.appendChild(list);
+			found.forEach(
+				function(app, index)
+				{
+					radios[app] = radio_input(list, "dlg_mail_app", "dlg_mail_app_" + app, lang_text(mail_app_names[app]), index === 0);
+					list.appendChild(make("p", "hint", lang_text({ thunderbird: 1052, outlook: 1053, wlm: 1054 }[app])));
+				}
+			);
+			if (radios.thunderbird && profiles.length > 1)
+			{
+				body.appendChild(grid);
+				profile = field(grid, lang_text(1055), select_input("dlg_mail_profile", profiles.map(
+					function(item)
+					{
+						return ({ value: item.folder, text: item.name });
+					}
+				), profiles[0].folder));
+			}
+		},
+		[
+			{ text: lang_text(1056), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		]
+	);
+	if (!answer)
+		return ;
+
+	if (radios.thunderbird && radios.thunderbird.checked)
+	{
+		if (!profiles.length)
+			return ;
+
+		await edit_mail(
+			{
+				app: "thunderbird",
+				id: (profile ? profile.value : profiles[0].folder) + "|",
+				profile: "",
+				name: "",
+				display: "",
+				email: "",
+				kind: "imap",
+				in_server: "",
+				in_port: 993,
+				in_security: "ssl",
+				in_user: "",
+				in_spa: false,
+				in_password: false,
+				out_server: "",
+				out_port: 465,
+				out_security: "ssl",
+				out_auth: "same",
+				out_user: "",
+				out_password: false,
+				leave: 1
+			}
+		);
+		return ;
+	}
+	found.forEach(
+		function(app)
+		{
+			if (radios[app].checked)
+				run("here.mail.open", { app: app });
+		}
+	);
+}
+
+async function
+	remove_mail()
+{
+	const	account = find_mail(selected_mail);
+
+	if (!account || account.app === "outlook")
+		return ;
+
+	if (!await confirm_box(lang_text(1047), lang_text(1048, account.name || account.email, lang_text(mail_app_names[account.app])), lang_text(34)))
+		return ;
+
+	if (!await mail_app_closed(account.app))
+		return ;
+
+	if ((await run("here.mail.delete", { app: account.app, id: account.id }, lang_text(1049, account.name || account.email))).ok)
+	{
+		selected_mail = null;
+		await load_mail();
+	}
+}
+
+function
+	mail_start()
+{
+	by_id("mail_add").addEventListener("click", add_mail);
+	by_id("mail_edit").addEventListener(
+		"click",
+		function()
+		{
+			const	account = find_mail(selected_mail);
+
+			if (account)
+				edit_mail(account);
+		}
+	);
+	by_id("mail_remove").addEventListener("click", remove_mail);
+	by_id("mail_open").addEventListener(
+		"click",
+		function()
+		{
+			const	account = find_mail(selected_mail);
+
+			if (account)
+				run("here.mail.open", { app: account.app });
+		}
+	);
+	by_id("mail_refresh").addEventListener("click", load_mail);
+}
+
+/* LOGS */
+
+var		log_rows = [];
+var		log_more = false;
+var		log_settings = null;
+
+const	log_kinds = ["usrmngr", "signins", "accounts", "shares", "files"];
+
+/* THE LINE THE TABLE SHOWS FOR A CHANGE MADE WITH USRMNGR */
+const	log_actions = {
+	"users.create": 1300, "users.update": 1301, "users.password": 1302, "users.delete": 1303,
+	"acl.save": 1304, "acl.delete": 1305, "acl.inheritance": 1306, "acl.owner": 1307,
+	"acl.reset_children": 1308, "acl.undo": 1309, "shares.create": 1310, "shares.access": 1311,
+	"shares.encrypt": 1312, "shares.delete": 1313, "sessions.disconnect": 1314, "files.close": 1315,
+	"printers.share": 1316, "printers.delete": 1317, "printers.fix": 1318, "printers.add": 1319,
+	"printers.driver": 1320, "here.uses.delete": 1321, "here.uses.connect": 1322,
+	"here.server.signout": 1323, "here.credentials.add": 1324, "here.credentials.delete": 1325,
+	"here.printers.connect": 1326, "here.printers.disconnect": 1327, "here.printers.default": 1328,
+	"here.mail.save": 1329, "here.mail.delete": 1330, "logs.configure": 1331
+};
+
+/* WINDOWS' EVENTS: A FIXED TEXT, OR A FUNCTION OF THE EVENT'S DATA */
+const	log_event_texts = {
+	4647: 1141, 4740: 1142, 4767: 1143, 4720: 1144, 4722: 1145, 4725: 1146, 4726: 1147,
+	4723: 1148, 4724: 1149, 4738: 1150, 4731: 1152, 4734: 1153, 4735: 1154, 5140: 1157,
+	5142: 1158, 5143: 1159, 5144: 1160
+};
+
+/* "DOMAIN\NAME", WITHOUT THIS PC'S OWN NAME IN FRONT */
+function
+	log_account(domain, name)
+{
+	if (!name || name === "-")
+		return ("");
+
+	if (!domain || domain === "-" || (accounts && domain.toLowerCase() === String(accounts.computer).toLowerCase()))
+		return (name);
+
+	return (domain + "\\" + name);
+}
+
+/* "PC\USER" OF USRMNGR'S OWN LOG, THE SAME WAY */
+function
+	log_by(text)
+{
+	const	parts = String(text || "").split("\\");
+
+	if (parts.length < 2)
+		return (parts[0]);
+
+	return (log_account(parts[0], parts.slice(1).join("\\")));
+}
+
+/* A MEMBER OF A LOCAL GROUP COMES AS A SID: ITS NAME FROM THE USERS TAB */
+function
+	log_member(data)
+{
+	const	user = accounts && accounts.users.find(
+		function(item)
+		{
+			return (item.sid === data.MemberSid);
+		}
+	);
+
+	if (user)
+		return (user.name);
+
+	if (data.MemberName && data.MemberName !== "-")
+		return (data.MemberName);
+
+	return (data.MemberSid || "?");
+}
+
+/* WHY A SIGN-IN FAILED: THE NTSTATUS CODES PEOPLE MEET */
+function
+	log_failure(data)
+{
+	const	codes = { "0xc000006a": 1136, "0xc0000064": 1137, "0xc0000234": 1138, "0xc0000072": 1139, "0xc0000071": 1140, "0xc0000193": 1140 };
+	const	code = String(data.SubStatus && data.SubStatus !== "0x0" ? data.SubStatus : data.Status || "").toLowerCase();
+
+	return (codes[code] ? lang_text(codes[code]) : code);
+}
+
+/* WHAT A FILE ACCESS WAS, BY THE STRONGEST RIGHT IN ITS MASK */
+function
+	log_file_text(mask)
+{
+	const	value = parseInt(mask, 16) || 0;
+	const	order = [[0x10000, 1161], [0x40, 1164], [0x40000, 1165], [0x80000, 1166], [0x2, 1162], [0x4, 1163], [0x1, 1167]];
+	var		index;
+
+	for (index = 0; index < order.length; index++)
+	{
+		if (value & order[index][0])
+			return (lang_text(order[index][1]));
+	}
+	return (mask);
+}
+
+/* {who, from, text, where, warning} FOR ONE ROW OF logs.read */
+function
+	describe_log(row)
+{
+	const	data = row.data || {};
+	const	logon = { 2: 1130, 3: 1131, 7: 1132, 10: 1133, 11: 1134 };
+	const	subject = log_account(data.SubjectDomainName, data.SubjectUserName);
+	const	target = log_account(data.TargetDomainName, data.TargetUserName);
+	var		what;
+
+	if (row.source === "usrmngr")
+	{
+		what = (row.entry && row.entry.what) || {};
+		return (
+			{
+				who: log_by(row.entry && row.entry.by),
+				from: (row.entry && row.entry.pc) || "",
+				text: log_actions[row.entry && row.entry.cmd] ? lang_text(log_actions[row.entry.cmd]) : String(row.entry && row.entry.cmd),
+				where: what.path || what.name || what.share || what.remote || what.server || what.target || what.computer || what.email || what.host || what.driver || "",
+				warning: /delete|signout/.test(String(row.entry && row.entry.cmd)),
+				source: "USRMNGR"
+			}
+		);
+	}
+	if (row.id === 4624)
+		return ({ who: target, from: data.WorkstationName && data.WorkstationName !== "-" ? data.WorkstationName + " (" + data.IpAddress + ")" : (data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : ""), text: lang_text(logon[data.LogonType] || 1131), where: row.computer, warning: false });
+
+	if (row.id === 4625)
+		return ({ who: target, from: data.WorkstationName || data.IpAddress || "", text: lang_text(1135, log_failure(data)), where: row.computer, warning: true });
+
+	if (row.id === 4647)
+		return ({ who: target, from: "", text: lang_text(1141), where: row.computer, warning: false });
+
+	if (row.id === 4740)
+		return ({ who: target, from: data.TargetDomainName || "", text: lang_text(1142), where: row.computer, warning: true });
+
+	if (row.id === 4781)
+		return ({ who: subject, from: "", text: lang_text(1151, data.OldTargetUserName, data.NewTargetUserName), where: data.NewTargetUserName, warning: false });
+
+	if (row.id === 4732 || row.id === 4733)
+		return ({ who: subject, from: "", text: lang_text(row.id === 4732 ? 1155 : 1156, log_member(data)), where: target, warning: row.id === 4733 });
+
+	if (row.id >= 5140 && row.id <= 5144)
+		return ({ who: subject, from: data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : "", text: lang_text(log_event_texts[row.id]), where: String(data.ShareName || "").replace(/^\\\\\*\\/, "") + (data.ShareLocalPath ? " (" + data.ShareLocalPath.replace(/^\\\?\?\\/, "") + ")" : ""), warning: row.id === 5144 });
+
+	if (row.id === 4663)
+		return ({ who: subject, from: data.FromName && data.FromName !== "-" ? data.FromName + " (" + data.FromIp + ")" : (data.FromIp || ""), text: log_file_text(data.AccessMask), where: data.ObjectName || "", warning: (parseInt(data.AccessMask, 16) & 0x10040) !== 0 });
+
+	if (log_event_texts[row.id])
+		return ({ who: subject, from: "", text: lang_text(log_event_texts[row.id]), where: target, warning: row.id === 4726 || row.id === 4734 });
+
+	return ({ who: subject || target, from: "", text: lang_text(1168, row.id), where: row.computer, warning: false });
+}
+
+function
+	log_time(ms)
+{
+	const	date = new Date(ms);
+
+	return (date.toLocaleString(lang === "tr" ? "tr-TR" : "en-GB", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+}
+
+function
+	log_query(before)
+{
+	const	days = Number(by_id("logs_period").value);
+	const	kind = by_id("logs_kind").value;
+
+	return (
+		{
+			kinds: kind === "all" ? log_kinds : [kind],
+			since: days ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() - (days - 1) * 86400000 : 0,
+			before: before || 0,
+			limit: 300,
+			text: by_id("logs_search").value.trim()
+		}
+	);
+}
+
+async function
+	load_logs(older)
+{
+	const	before = older && log_rows.length ? log_rows[log_rows.length - 1].time : 0;
+	var		res;
+
+	say(lang_text(1123));
+	res = await call("logs.read", log_query(before));
+	if (!res.ok)
+	{
+		say(res.error, true);
+		return ;
+	}
+	say("");
+	if (!older)
+		log_rows = [];
+	log_rows = log_rows.concat(res.data.events || []);
+	log_more = !!res.data.more;
+	render_logs();
+	show_log_notice(res.data.error || "");
+}
+
+function
+	render_logs()
+{
+	const	body = by_id("logs_body");
+
+	clear(body);
+	if (!log_rows.length)
+		empty_row(body, 5, 1118);
+
+	log_rows.forEach(
+		function(row)
+		{
+			const	info = describe_log(row);
+			const	tr = list_row(
+				body,
+				[log_time(row.time), info.who, info.from, info.text, info.where],
+				false,
+				function() {}
+			);
+
+			tr.title = info.source || "Windows";
+			if (info.warning)
+				tr.classList.add("log_warning");
+		}
+	);
+	by_id("logs_more").hidden = !log_more;
+	by_id("logs_count").textContent = log_rows.length ? lang_text(log_more ? 1120 : 1119, log_rows.length) : "";
+}
+
+/* WHAT WINDOWS DOES NOT RECORD YET, OR WHY ITS LOG COULD NOT BE READ */
+async function
+	show_log_notice(error)
+{
+	const	bar = by_id("logs_notice");
+	const	off = [];
+	const	button = make("button", "", lang_text(1112));
+	var		res;
+
+	clear(bar);
+	if (!log_settings)
+	{
+		res = await call("logs.settings");
+		if (res.ok)
+			log_settings = res.data;
+	}
+	if (log_settings)
+	{
+		if (!log_settings.audit.signins)
+			off.push(lang_text(1107));
+
+		if (!log_settings.audit.accounts)
+			off.push(lang_text(1108));
+
+		if (!log_settings.audit.shares)
+			off.push(lang_text(1109));
+
+		if (!log_settings.files)
+			off.push(lang_text(1106));
+	}
+	if (error)
+		bar.appendChild(make("p", "", lang_text(1122, message_text(error))));
+	else if (off.length)
+		bar.appendChild(make("p", "", lang_text(1121, off.join(", "))));
+	button.type = "button";
+	button.addEventListener("click", logs_settings_dialog);
+	if (error || off.length)
+		bar.appendChild(button);
+	bar.hidden = !error && !off.length;
+}
+
+/* "a";"b" WITH ITS QUOTES DOUBLED, SO EXCEL READS IT AS IT IS */
+function
+	csv_cell(text)
+{
+	return ("\"" + String(text == null ? "" : text).replace(/"/g, "\"\"") + "\"");
+}
+
+async function
+	save_logs_csv()
+{
+	const	lines = [[1113, 1114, 902, 1115, 1116].map(
+		function(key)
+		{
+			return (csv_cell(lang_text(key)));
+		}
+	).join(";")];
+	var		path;
+
+	log_rows.forEach(
+		function(row)
+		{
+			const	info = describe_log(row);
+
+			lines.push([log_time(row.time), info.who, info.from, info.text, info.where].map(csv_cell).join(";"));
+		}
+	);
+	path = await usrmngr.browse("save", lang_text(1111));
+	if (!path)
+		return ;
+
+	if (!/\.[a-z0-9]+$/i.test(path))
+		path += ".csv";
+	await run("here.file.save", { path: path, text: lines.join("\r\n") + "\r\n" }, lang_text(1224, path));
+}
+
+async function
+	logs_settings_dialog()
+{
+	const	parts = {};
+	var		settings;
+	var		security_folder;
+	var		res;
+	var		answer;
+
+	res = await call("logs.settings");
+	if (!res.ok)
+	{
+		await message_box(lang_text(1200), res.error, "error");
+		return ;
+	}
+	settings = res.data;
+	security_folder = String((settings.security && settings.security.path) || "").replace(/\\[^\\]*$/, "");
+	answer = await dialog(
+		lang_text(1200),
+		function(body)
+		{
+			const	own = make("div", "form_grid");
+			const	security = make("div", "form_grid");
+			const	files = make("div", "form_grid");
+			const	folder_row = make("div", "field_with_button");
+			const	browse = make("button", "", lang_text(523));
+			const	open = make("button", "", lang_text(1225));
+			const	security_row = make("div", "field_with_button");
+			const	security_browse = make("button", "", lang_text(523));
+			const	export_button = make("button", "", lang_text(1223));
+			const	export_row = make("div", "driver_buttons");
+			const	watched = (settings.shared || []).filter(
+				function(item)
+				{
+					return (item.watched > 0);
+				}
+			).map(
+				function(item)
+				{
+					return (item.share);
+				}
+			);
+
+			body.appendChild(make("p", "form_part", lang_text(1201)));
+			parts.actions = check_input(body, "dlg_logs_actions", lang_text(1202), settings.actions);
+			body.appendChild(own);
+			parts.folder = text_input("dlg_logs_folder", settings.folder);
+			browse.type = "button";
+			open.type = "button";
+			folder_row.id = "dlg_logs_folder_row";
+			folder_row.appendChild(parts.folder);
+			folder_row.appendChild(browse);
+			folder_row.appendChild(open);
+			own.appendChild(make("label", "", lang_text(1203)));
+			own.appendChild(folder_row);
+			parts.max_mb = field(own, lang_text(1204), text_input("dlg_logs_max", String(settings.max_mb), "number"));
+			parts.max_mb.className = "short_input";
+			body.appendChild(make("p", "hint", lang_text(1205)));
+			body.appendChild(make("p", "form_part", lang_text(1206)));
+			parts.signins = check_input(body, "dlg_logs_signins", lang_text(1207), settings.audit.signins);
+			parts.accounts = check_input(body, "dlg_logs_accounts", lang_text(1208), settings.audit.accounts);
+			parts.shares = check_input(body, "dlg_logs_shares", lang_text(1209), settings.audit.shares);
+			body.appendChild(files);
+			parts.files = field(files, lang_text(1210), select_input("dlg_logs_files", [{ value: "0", text: lang_text(1211) }, { value: "1", text: lang_text(1212) }, { value: "2", text: lang_text(1213) }], String(settings.files)));
+			body.appendChild(make("p", "hint", lang_text(1214)));
+			body.appendChild(make("p", "hint", watched.length ? lang_text(1215, watched.join(", ")) : lang_text(1216)));
+			body.appendChild(make("p", "form_part", lang_text(1217)));
+			body.appendChild(security);
+			parts.security_mb = field(security, lang_text(1218), text_input("dlg_logs_security_mb", String((settings.security && settings.security.max_mb) || 20), "number"));
+			parts.security_mb.className = "short_input";
+			parts.archive = field(security, lang_text(1219), select_input("dlg_logs_archive", [{ value: "0", text: lang_text(1220) }, { value: "1", text: lang_text(1221) }], settings.security && settings.security.archive ? "1" : "0"));
+			parts.security_folder = text_input("dlg_logs_security_folder", security_folder);
+			security_browse.type = "button";
+			security_row.id = "dlg_logs_security_row";
+			security_row.appendChild(parts.security_folder);
+			security_row.appendChild(security_browse);
+			security.appendChild(make("label", "", lang_text(1203)));
+			security.appendChild(security_row);
+			body.appendChild(make("p", "hint", lang_text(1222)));
+			export_button.type = "button";
+			export_row.appendChild(export_button);
+			body.appendChild(export_row);
+			browse.addEventListener(
+				"click",
+				async function()
+				{
+					const	path = await usrmngr.browse("folder", lang_text(1203));
+
+					if (path)
+						parts.folder.value = path;
+				}
+			);
+			open.addEventListener(
+				"click",
+				function()
+				{
+					run("here.open.folder", { path: parts.folder.value });
+				}
+			);
+			security_browse.addEventListener(
+				"click",
+				async function()
+				{
+					const	path = await usrmngr.browse("folder", lang_text(1203));
+
+					if (path)
+						parts.security_folder.value = path;
+				}
+			);
+			export_button.addEventListener(
+				"click",
+				async function()
+				{
+					var		path = await usrmngr.browse("save", lang_text(1223));
+
+					if (!path)
+						return ;
+
+					if (!/\.evtx$/i.test(path))
+						path += ".evtx";
+					await run("logs.export", { path: path }, lang_text(1224, path));
+				}
+			);
+		},
+		[
+			{ text: lang_text(834), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	args = {
+				actions: parts.actions.checked,
+				folder: parts.folder.value.trim(),
+				max_mb: Number(parts.max_mb.value) || 10,
+				signins: parts.signins.checked,
+				accounts: parts.accounts.checked,
+				shares: parts.shares.checked,
+				security_mb: Number(parts.security_mb.value) || 0,
+				archive: parts.archive.value === "1"
+			};
+
+			if (Number(parts.files.value) !== settings.files)
+				args.files = Number(parts.files.value);
+			if (parts.security_folder.value.trim() !== security_folder)
+				args.security_folder = parts.security_folder.value.trim();
+			say(lang_text(1227));
+			res = await run("logs.configure", args, lang_text(1226));
+			if (res.ok)
+				log_settings = res.data;
+
+			return (res.ok);
+		}
+	);
+	if (answer)
+		await load_logs(false);
+}
+
+function
+	logs_start()
+{
+	var		timer = 0;
+
+	by_id("logs_refresh").addEventListener(
+		"click",
+		function()
+		{
+			log_settings = null;
+			load_logs(false);
+		}
+	);
+	by_id("logs_more").addEventListener(
+		"click",
+		function()
+		{
+			load_logs(true);
+		}
+	);
+	by_id("logs_period").addEventListener(
+		"change",
+		function()
+		{
+			load_logs(false);
+		}
+	);
+	by_id("logs_kind").addEventListener(
+		"change",
+		function()
+		{
+			load_logs(false);
+		}
+	);
+	by_id("logs_search").addEventListener(
+		"input",
+		function()
+		{
+			clearTimeout(timer);
+			timer = setTimeout(
+				function()
+				{
+					load_logs(false);
+				},
+				400
+			);
+		}
+	);
+	by_id("logs_csv").addEventListener("click", save_logs_csv);
+	by_id("logs_settings").addEventListener("click", logs_settings_dialog);
+}
+
 /* SETTINGS AND ABOUT */
 
 /* THE SETTINGS TAB SHOWS WHAT IS SAVED; THE ABOUT TAB THE VERSION */
@@ -2276,6 +3292,10 @@ function
 		load_sessions();
 	else if (panel_id === "tab_servers")
 		load_servers();
+	else if (panel_id === "tab_mail")
+		load_mail();
+	else if (panel_id === "tab_logs")
+		load_logs(false);
 }
 
 function
@@ -3746,6 +4766,8 @@ async function
 	printers_start();
 	sessions_start();
 	servers_start();
+	mail_start();
+	logs_start();
 	drop_start();
 	keys_start();
 	context_menu_start();

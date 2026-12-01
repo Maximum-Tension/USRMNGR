@@ -2,7 +2,7 @@
  <img src="https://raw.githubusercontent.com/Maximum-Tension/USRMNGR/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
 </p>
 
-**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions, network shares, printers and network connections, in one small exe built on **webview-c**.
+**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions, network shares, printers, network connections, mail accounts and who-did-what logs, in one small exe built on **webview-c**.
 
 Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Settings and Advanced Sharing, and Home editions do not even have the first one. I had a `.bat` that created a share user. This replaces it with a window: drag a folder in, drag a user onto it, done.
 
@@ -23,6 +23,8 @@ Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Set
   - [Printers](#printers)
   - [Connected PCs](#connected-pcs)
   - [Servers](#servers)
+  - [Mail](#mail)
+  - [Logs](#logs)
   - [Settings](#settings)
 - [How It Works](#how-it-works)
 - [Files](#files)
@@ -151,6 +153,29 @@ The servers this PC is connected to, like `net use`, with the user each connecti
 
 **Windows signs in to a server once, and uses that user for all of its folders.** Closing the Explorer window does not sign out, and Windows refuses a second user on the same server (error 1219). **Sign out of server** is the missing log off button. These run in the window itself, not in the administrator copy, because connections belong to the user who made them.
 
+## Mail
+
+The mail accounts of the Windows user in **classic Outlook** (2010 to 2021 and Microsoft 365's desktop Outlook), **Windows Live Mail** and **Thunderbird**: IMAP or POP3 in, SMTP out, with servers, ports, encryption (SSL/TLS, STARTTLS), user names, Secure Password Authentication and passwords. One list for all three, one editor for every account.
+
+| Program           | Where it keeps the account                                | Passwords                             | New accounts         |
+| ----------------- | --------------------------------------------------------- | ------------------------------------- | -------------------- |
+| Outlook           | Its profile in the registry (`HKCU\...\Outlook\Profiles`) | Saved, encrypted for the Windows user | Outlook's Mail setup |
+| Windows Live Mail | An `account{...}.oeaccount` file per account              | It asks for a changed one once        | The program          |
+| Thunderbird       | `prefs.js` of every profile                               | It asks for a changed one once        | Made here            |
+
+**The program must be closed while its settings are saved.** Each of them writes its own settings back when it closes, over anything changed while it was open. USRMNGR says when one is open and closes it on a click. The old file stays next to it as `.usrmngr.bak`. New Outlook and the Windows 10/11 Mail app keep their accounts in the cloud, where no other program can change them.
+
+## Logs
+
+Who did what, newest first, from two places:
+
+* **USRMNGR's own log.** Every change made with USRMNGR: when, which Windows user, which command, on what. **Never a password.** It is in `%ProgramData%\USRMNGR\Logs\USRMNGR.log` (one JSON line each), only administrators can change it, and at its size limit it becomes `USRMNGR.old.log`.
+* **Windows' Security log**, for what happens without USRMNGR: sign-ins and failed sign-ins (wrong password, no such user, locked), account and group changes, shares opened from other computers, and **files changed, deleted or opened in the shared folders, with the computer they came from**.
+
+Filter by period, by kind or by a name, file or computer. **Save as CSV** opens in Excel.
+
+**Log settings** turns Windows' auditing on or off, puts the audit entry on every shared folder (and on folders shared later with USRMNGR), sets the Security log's size, folder and what happens when it is full (overwrite, or keep it as a file), and saves a copy as `.evtx` for Event Viewer. Windows records nothing of this until it is turned on. **Opened files make many entries**, so "Changed and deleted files" is the usual choice.
+
 ## Settings
 
 | Setting                      | Notes                                                          |
@@ -160,6 +185,8 @@ The servers this PC is connected to, like `net use`, with the user each connecti
 | Language                     | Windows' language, English or Türkçe                           |
 | Updates                      | Look for a new version at start, and **Check for updates**     |
 | Developer console            | The page's devtools, like F12                                  |
+
+**The window opens where it was closed, at the same size.** Maximized stays maximized; a place on a monitor that is gone moves to the main one.
 
 **Check for updates only looks.** When there is a new version, **Restart and update** opens USRMNGR again, and it updates at that start. The settings are kept in `HKEY_CURRENT_USER\Software\Maximum Tension\USRMNGR`. The About tab has the version, the license, this repository and the help mail.
 
@@ -171,9 +198,10 @@ The servers this PC is connected to, like `net use`, with the user each connecti
 USRMNGR.exe (you)              USRMNGR.exe --worker (administrator)
   window, page, drag and drop    NetUser*, NetLocalGroup*, NetShare*,
   usrmngr.call(...)  ---pipe-->  Get/SetNamedSecurityInfo, privileges,
-                     <--JSON---  NetSession*, NetFile*, printers, firewall
+                     <--JSON---  NetSession*, NetFile*, printers, firewall,
+                                 audit policy, Security log, USRMNGR.log
   usrmngr.call("here.*")
-    NetUse*, Cred*, printer connections, in the window itself
+    NetUse*, Cred*, printer connections, mail accounts, in the window itself
 ```
 
 Windows blocks drag and drop from Explorer into an elevated window. So the window stays a normal process and starts a second copy of itself with "Run as administrator", once. Both ends check the other's process ID before trusting the pipe.
@@ -200,6 +228,8 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 | `MODULES/SETTINGS.H`       | The Settings tab, kept in the registry                                |
 | `MODULES/NETWORK.H`        | Connected PCs, servers and saved passwords                            |
 | `MODULES/PRINTERS.H`       | Printers, drivers and the fixes for older Windows                     |
+| `MODULES/MAIL.H`           | Mail accounts of Outlook, Windows Live Mail and Thunderbird           |
+| `MODULES/LOGS.H`           | USRMNGR's own log, Windows' auditing and the Security log             |
 | `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
 | `frontend/lang.js`         | Every text of the page, in English and Turkish                        |
 | `FRONTEND.H`               | The page as C strings, made by `MAKE.bat`                             |

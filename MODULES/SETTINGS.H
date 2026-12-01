@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -19,7 +19,8 @@
 |*| WHAT THE SETTINGS TAB CHANGES, KEPT FOR THE WINDOWS USER IN              |*|
 |*| HKEY_CURRENT_USER\SOFTWARE\MAXIMUM TENSION\USRMNGR. A VALUE THAT IS NOT  |*|
 |*| THERE IS ITS DEFAULT: GLASS ON, DIALOGS IN WINDOWS OF THEIR OWN, UPDATES |*|
-|*| ON, THE LANGUAGE OF WINDOWS.                                             |*|
+|*| ON, THE LANGUAGE OF WINDOWS. IT ALSO KEEPS WHERE THE WINDOW WAS AND HOW  |*|
+|*| BIG, SO IT OPENS THE SAME WAY NEXT TIME.                                 |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -29,7 +30,9 @@
 |* : 3| SETTINGS_SET("glass", "0");                                         : *|
 |* : 4| SETTINGS_SET("language", "tr");                                     : *|
 |* : 5| SETTINGS_JSON(&JSON);                                               : *|
-|* : 6|                                                                     : *|
+|* : 6| SETTINGS_WINDOW_RESTORE(HWND, 800, 500);                            : *|
+|* : 7| SETTINGS_WINDOW_SAVE(HWND);                                         : *|
+|* : 8|                                                                     : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -266,5 +269,122 @@ static void
 	JSON_OBJECT_END(JSON);
 }
 /* ****************************** [^] API [^] ******************************* */
+
+/* *********************** [v] THE WINDOW'S PLACE [v] *********************** */
+/*
+# "Window" (REG_BINARY): LEFT, TOP, RIGHT, BOTTOM OF THE NORMAL (NOT
+# MAXIMIZED) WINDOW, AS GetWindowPlacement GIVES THEM, AND 1 WHEN IT WAS
+# MAXIMIZED. SAVED AFTER EVERY MOVE OR RESIZE AND WHEN IT CLOSES.
+*/
+static void
+	SETTINGS_WINDOW_SAVE(HWND WINDOW)
+{
+	WINDOWPLACEMENT	PLACE;
+	LONG			VALUES[5];
+
+	PLACE.length = sizeof(PLACE);
+
+	if ((WINDOW == NULL) || !GetWindowPlacement(WINDOW, &PLACE))
+		return ;
+
+	VALUES[0] = PLACE.rcNormalPosition.left;
+	VALUES[1] = PLACE.rcNormalPosition.top;
+	VALUES[2] = PLACE.rcNormalPosition.right;
+	VALUES[3] = PLACE.rcNormalPosition.bottom;
+	VALUES[4] = (PLACE.showCmd == SW_SHOWMAXIMIZED);
+
+	if (
+		(PLACE.showCmd == SW_SHOWMINIMIZED) &&
+		(PLACE.flags & WPF_RESTORETOMAXIMIZED)
+	)
+		VALUES[4] = 1; /* MINIMIZED FROM MAXIMIZED: COMES BACK MAXIMIZED */
+
+	LOCALFUNCTION__SETTINGS_SAVE(L"Window", REG_BINARY, VALUES, sizeof(VALUES));
+}
+
+/*
+# PUTS THE WINDOW WHERE IT WAS LAST TIME. NO SAVED PLACE: IT STAYS AS IT IS.
+# NEVER SMALLER THAN THE PAGE NEEDS, AND A PLACE ON A SCREEN THAT IS GONE
+# (A SECOND MONITOR UNPLUGGED) KEEPS THE SIZE BUT MOVES TO THE MAIN SCREEN.
+*/
+static void
+	SETTINGS_WINDOW_RESTORE(HWND WINDOW, int MIN_WIDTH, int MIN_HEIGHT)
+{
+	WINDOWPLACEMENT	PLACE;
+	MONITORINFO		SCREEN;
+	HMONITOR		MONITOR;
+	LONG			VALUES[5];
+	HKEY			KEY;
+	DWORD			TYPE;
+	DWORD			SIZE;
+	LONG			WIDTH;
+	LONG			HEIGHT;
+
+	if (
+		RegOpenKeyExW(
+			HKEY_CURRENT_USER, LOCALMACRO__KEY, 0, KEY_READ, &KEY
+		) != ERROR_SUCCESS
+	)
+		return ;
+
+	SIZE = sizeof(VALUES);
+	TYPE = REG_NONE;
+
+	if (
+		(
+			RegQueryValueExW(
+				KEY, L"Window", NULL, &TYPE, (BYTE *)VALUES, &SIZE
+			) != ERROR_SUCCESS
+		) ||
+		(TYPE != REG_BINARY) ||
+		(SIZE != sizeof(VALUES))
+	)
+		SIZE = 0;
+
+	RegCloseKey(KEY);
+	PLACE.length = sizeof(PLACE);
+
+	if ((SIZE == 0) || !GetWindowPlacement(WINDOW, &PLACE))
+		return ;
+
+	WIDTH = VALUES[2] - VALUES[0];
+	HEIGHT = VALUES[3] - VALUES[1];
+
+	if (WIDTH < MIN_WIDTH)
+		WIDTH = MIN_WIDTH;
+
+	if (HEIGHT < MIN_HEIGHT)
+		HEIGHT = MIN_HEIGHT;
+
+	PLACE.rcNormalPosition.left = VALUES[0];
+	PLACE.rcNormalPosition.top = VALUES[1];
+	PLACE.rcNormalPosition.right = VALUES[0] + WIDTH;
+	PLACE.rcNormalPosition.bottom = VALUES[1] + HEIGHT;
+
+	if (MonitorFromRect(&PLACE.rcNormalPosition, MONITOR_DEFAULTTONULL) == NULL)
+	{
+		MONITOR = MonitorFromWindow(WINDOW, MONITOR_DEFAULTTOPRIMARY);
+		SCREEN.cbSize = sizeof(SCREEN);
+
+		if (!GetMonitorInfoW(MONITOR, &SCREEN))
+			return ;
+
+		PLACE.rcNormalPosition.left = SCREEN.rcWork.left +
+			(SCREEN.rcWork.right - SCREEN.rcWork.left - WIDTH) / 2;
+		PLACE.rcNormalPosition.top = SCREEN.rcWork.top +
+			(SCREEN.rcWork.bottom - SCREEN.rcWork.top - HEIGHT) / 2;
+		PLACE.rcNormalPosition.right = PLACE.rcNormalPosition.left + WIDTH;
+		PLACE.rcNormalPosition.bottom = PLACE.rcNormalPosition.top + HEIGHT;
+	}
+
+	PLACE.flags = 0;
+	PLACE.showCmd = SW_SHOWNORMAL;
+
+	if (VALUES[4])
+		PLACE.showCmd = SW_SHOWMAXIMIZED;
+
+	SetWindowPlacement(WINDOW, &PLACE);
+}
+/* *********************** [^] THE WINDOW'S PLACE [^] *********************** */
 
 #endif /* !SETTINGS_H */

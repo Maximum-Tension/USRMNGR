@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/11/27      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/11/29      |#-->
+<!--#|    Update | 2026/12/01      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en">
@@ -63,6 +63,8 @@
      <button type="button" role="tab" aria-controls="tab_printers" data-lang="40">Printers</button>
      <button type="button" role="tab" aria-controls="tab_sessions" data-lang="41">Connected PCs</button>
      <button type="button" role="tab" aria-controls="tab_servers" data-lang="42">Servers</button>
+     <button type="button" role="tab" aria-controls="tab_mail" data-lang="43">Mail</button>
+     <button type="button" role="tab" aria-controls="tab_logs" data-lang="44">Logs</button>
      <button type="button" role="tab" aria-controls="tab_settings" data-lang="4">Settings</button>
      <button type="button" role="tab" aria-controls="tab_about" data-lang="5">About</button>
     </menu>
@@ -253,6 +255,67 @@
       </table>
      </div>
      <p class="hint" data-lang="957">Windows signs in to a server once and uses that user for all of its folders. Sign out of server disconnects everything from it and forgets its saved password, so the next connection asks who you are.</p>
+    </article>
+    <!-- MAIL: THE USER'S ACCOUNTS IN OUTLOOK, WINDOWS LIVE MAIL AND THUNDERBIRD (MODULES/MAIL.H) -->
+    <article role="tabpanel" id="tab_mail" class="tab_page" hidden>
+     <div class="toolbar">
+      <button type="button" id="mail_add" data-lang="1000">Add account…</button>
+      <button type="button" id="mail_edit" data-lang="1001" disabled>Edit…</button>
+      <button type="button" id="mail_remove" data-lang="34" disabled>Remove</button>
+      <span class="spacer"></span>
+      <button type="button" id="mail_open" data-lang="1002" disabled>Open the program</button>
+      <button type="button" id="mail_refresh" data-lang="31">Refresh</button>
+     </div>
+     <p class="info_bar" id="mail_elevated" data-lang="1003" hidden>This window runs as administrator, so these are the administrator's mail accounts.</p>
+     <p class="info_bar" id="mail_new_outlook" hidden></p>
+     <div class="info_bar running_bar" id="mail_running" hidden></div>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="mail_table">
+       <thead>
+        <tr><th data-lang="1004">Program</th><th data-lang="1005">Account</th><th data-lang="1006">E-mail address</th><th data-lang="1007">Type</th><th data-lang="1008">Incoming server</th><th data-lang="1009">Outgoing server</th></tr>
+       </thead>
+       <tbody id="mail_body"></tbody>
+      </table>
+     </div>
+     <p class="hint" data-lang="1010">The program must be closed while its settings are saved: it writes its own settings back when it closes. New Outlook accounts are made in Outlook's own Mail setup.</p>
+    </article>
+
+    <!-- LOGS: WHO DID WHAT, FROM USRMNGR'S OWN LOG AND WINDOWS' SECURITY LOG (MODULES/LOGS.H) -->
+    <article role="tabpanel" id="tab_logs" class="tab_page" hidden>
+     <div class="toolbar wrap_toolbar">
+      <select id="logs_period" aria-label="Period">
+       <option value="1" data-lang="1100">Today</option>
+       <option value="7" data-lang="1101" selected>Last 7 days</option>
+       <option value="30" data-lang="1102">Last 30 days</option>
+       <option value="0" data-lang="1103">Everything</option>
+      </select>
+      <select id="logs_kind" aria-label="Show">
+       <option value="all" data-lang="1104">Everything</option>
+       <option value="usrmngr" data-lang="1105">Changes made with USRMNGR</option>
+       <option value="files" data-lang="1106">Files in shared folders</option>
+       <option value="signins" data-lang="1107">Sign-ins</option>
+       <option value="accounts" data-lang="1108">Accounts and groups</option>
+       <option value="shares" data-lang="1109">Shares</option>
+      </select>
+      <input type="search" id="logs_search" data-lang-placeholder="1110" placeholder="Name, file, computer…"/>
+      <button type="button" id="logs_refresh" data-lang="31">Refresh</button>
+      <span class="spacer"></span>
+      <button type="button" id="logs_csv" data-lang="1111">Save as CSV…</button>
+      <button type="button" id="logs_settings" data-lang="1112">Log settings…</button>
+     </div>
+     <div class="info_bar running_bar" id="logs_notice" hidden></div>
+     <div class="list_box has-scrollbar">
+      <table class="list_table" id="logs_table">
+       <thead>
+        <tr><th data-lang="1113">Time</th><th data-lang="1114">Who</th><th data-lang="902">Computer</th><th data-lang="1115">What happened</th><th data-lang="1116">Where</th></tr>
+       </thead>
+       <tbody id="logs_body"></tbody>
+      </table>
+     </div>
+     <div class="pane_row">
+      <p class="hint" id="logs_count"></p>
+      <button type="button" id="logs_more" data-lang="1117" hidden>Show older</button>
+     </div>
     </article>
 
     <!-- SETTINGS (KEPT IN THE REGISTRY BY MODULES/SETTINGS.H) -->
