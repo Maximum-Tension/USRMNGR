@@ -174,7 +174,11 @@ Who did what, newest first, from two places:
 
 Filter by period, by kind or by a name, file or computer. **Save as CSV** opens in Excel.
 
+**Ignore…** hides an account, a folder or a computer from then on: it is not shown and not written into USRMNGR's own log. **An ignored folder is not recorded by Windows either.** Windows can't reliably be told to skip one account (it never skips administrators), so an ignored account is only hidden. **Services such as SQL Server are never recorded in the shared folders:** the audit entry is for people only (network, local and Remote Desktop sign-ins). Log settings lists what is ignored, and **Stop ignoring** takes it back.
+
 **Log settings** turns Windows' auditing on or off, puts the audit entry on every shared folder (and on folders shared later with USRMNGR), sets the Security log's size, folder and what happens when it is full (overwrite, or keep it as a file), and saves a copy as `.evtx` for Event Viewer. Windows records nothing of this until it is turned on. **Opened files make many entries**, so "Changed and deleted files" is the usual choice.
+
+> **Windows copies the audit entry down to every file of a shared folder, which takes a while in a big one.** USRMNGR does it in the background: the Logs page shows how many files are done, with a **Stop** button, and you can close USRMNGR meanwhile (its administrator helper finishes the job, then exits). Apply with nothing changed does not go through the files again.
 
 ## Settings
 

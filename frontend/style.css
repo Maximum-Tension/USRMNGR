@@ -970,3 +970,19 @@ html[data-maximized="1"] .edge
 {
 	width: 70px;
 }
+
+/* THE IGNORE LIST IN LOG SETTINGS: ONE LINE EACH, ITS BUTTON AT THE END */
+.ignore_list
+{
+	           gap: 4px;
+	       display: flex;
+	 margin-bottom: 6px;
+	flex-direction: column;
+}
+
+.ignore_list span
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}

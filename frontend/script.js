@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -85,6 +85,9 @@ var		popup_count = 0; /* DIALOGS OPEN IN WINDOWS OF THEIR OWN */
 var		popup_serial = 0;
 var		popup_waits = {}; /* NAME -> RESOLVE, UNTIL main.c SAYS IT IS READY */
 var		popup_closers = {}; /* NAME -> CLOSE THE DIALOG (ALT+F4 ON IT) */
+var		log_notice_error = ""; /* WHY THE SECURITY LOG COULD NOT BE READ */
+var		log_job_timer = 0;
+var		log_job_was_running = false;
 
 /* SMALL HELPERS */
 
@@ -1984,6 +1987,7 @@ function
 var		log_rows = [];
 var		log_more = false;
 var		log_settings = null;
+var		selected_log = -1;
 
 const	log_kinds = ["usrmngr", "signins", "accounts", "shares", "files"];
 
@@ -1997,7 +2001,8 @@ const	log_actions = {
 	"printers.driver": 1320, "here.uses.delete": 1321, "here.uses.connect": 1322,
 	"here.server.signout": 1323, "here.credentials.add": 1324, "here.credentials.delete": 1325,
 	"here.printers.connect": 1326, "here.printers.disconnect": 1327, "here.printers.default": 1328,
-	"here.mail.save": 1329, "here.mail.delete": 1330, "logs.configure": 1331
+	"here.mail.save": 1329, "here.mail.delete": 1330, "logs.configure": 1331,
+	"logs.ignore": 1332
 };
 
 /* WINDOWS' EVENTS: A FIXED TEXT, OR A FUNCTION OF THE EVENT'S DATA */
@@ -2076,6 +2081,34 @@ function
 			return (lang_text(order[index][1]));
 	}
 	return (mask);
+}
+
+/* WHAT A ROW CAN BE IGNORED BY: ITS ACCOUNT, FOLDER AND COMPUTER, AS STORED */
+function
+	log_ignorable(row)
+{
+	const	data = row.data || {};
+	const	entry = row.entry || {};
+	const	what = entry.what || {};
+	const	join = function(domain, name)
+	{
+		if (!name || name === "-")
+			return ("");
+
+		return (domain && domain !== "-" ? domain + "\\" + name : name);
+	};
+	var		path = String(data.ObjectName || data.ShareLocalPath || what.path || "").replace(/^\\\?\?\\/, "");
+
+	/* A FILE: ITS FOLDER; A FOLDER: ITSELF */
+	if (row.id === 4663 && /\.[^\\.]{1,6}$/.test(path))
+		path = path.replace(/\\[^\\]*$/, "");
+	return (
+		{
+			who: row.source === "usrmngr" ? String(entry.by || "") : (join(data.SubjectDomainName, data.SubjectUserName) || join(data.TargetDomainName, data.TargetUserName)),
+			path: /^[a-z]:\\/i.test(path) ? path : "",
+			pc: row.source === "usrmngr" ? String(entry.pc || "") : String((data.FromName && data.FromName !== "-" ? data.FromName : "") || (data.WorkstationName && data.WorkstationName !== "-" ? data.WorkstationName : "") || (data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : "") || data.FromIp || "")
+		}
+	);
 }
 
 /* {who, from, text, where, warning} FOR ONE ROW OF logs.read */
@@ -2172,7 +2205,10 @@ async function
 	}
 	say("");
 	if (!older)
+	{
 		log_rows = [];
+		selected_log = -1;
+	}
 	log_rows = log_rows.concat(res.data.events || []);
 	log_more = !!res.data.more;
 	render_logs();
@@ -2189,14 +2225,19 @@ function
 		empty_row(body, 5, 1118);
 
 	log_rows.forEach(
-		function(row)
+		function(row, index)
 		{
 			const	info = describe_log(row);
 			const	tr = list_row(
 				body,
 				[log_time(row.time), info.who, info.from, info.text, info.where],
-				false,
-				function() {}
+				index === selected_log,
+				function()
+				{
+					selected_log = index;
+					render_logs();
+				},
+				ignore_log_dialog
 			);
 
 			tr.title = info.source || "Windows";
@@ -2204,8 +2245,62 @@ function
 				tr.classList.add("log_warning");
 		}
 	);
+	by_id("logs_ignore").disabled = !log_rows[selected_log];
 	by_id("logs_more").hidden = !log_more;
 	by_id("logs_count").textContent = log_rows.length ? lang_text(log_more ? 1120 : 1119, log_rows.length) : "";
+}
+
+/* THE FOLDERS' JOB AGAIN IN A MOMENT, WHILE IT RUNS */
+async function
+	refresh_log_job()
+{
+	const	res = await call("logs.settings");
+
+	log_job_timer = 0;
+	if (res.ok)
+		log_settings = res.data;
+	show_log_notice(log_notice_error);
+}
+
+/*
+** THE SHARED FOLDERS' JOB (logs.settings' job): HOW FAR IT IS WITH A STOP
+** BUTTON, OR HOW IT ENDED. "" WHEN THERE IS NOTHING TO SAY.
+*/
+function
+	log_job_text(job, bar)
+{
+	const	stop = make("button", "", lang_text(1259));
+
+	if (!job)
+		return ("");
+
+	if (job.running)
+	{
+		stop.type = "button";
+		stop.addEventListener(
+			"click",
+			async function()
+			{
+				var		res;
+
+				stop.disabled = true;
+				res = await call("logs.stop");
+				if (res.ok)
+					log_settings = res.data;
+				show_log_notice(log_notice_error);
+			}
+		);
+		bar.appendChild(make("p", "", job.waiting ? lang_text(1258) : lang_text(1257, Number(job.files || 0).toLocaleString(), job.left || 1, job.now || "…")));
+		bar.appendChild(stop);
+		return ("running");
+	}
+	if (job.error)
+		return (lang_text(1261, job.failed_at || "?", message_text(job.error)));
+
+	if (job.stopped)
+		return (lang_text(1260));
+
+	return ("");
 }
 
 /* WHAT WINDOWS DOES NOT RECORD YET, OR WHY ITS LOG COULD NOT BE READ */
@@ -2215,8 +2310,12 @@ async function
 	const	bar = by_id("logs_notice");
 	const	off = [];
 	const	button = make("button", "", lang_text(1112));
+	var		text = "";
+	var		job = "";
+	var		old;
 	var		res;
 
+	log_notice_error = error || "";
 	clear(bar);
 	if (!log_settings)
 	{
@@ -2224,6 +2323,20 @@ async function
 		if (res.ok)
 			log_settings = res.data;
 	}
+	clearTimeout(log_job_timer);
+	log_job_timer = 0;
+	if (log_settings)
+		job = log_job_text(log_settings.job, bar);
+	if (job === "running")
+	{
+		log_job_was_running = true;
+		log_job_timer = setTimeout(refresh_log_job, 1500);
+		bar.hidden = false;
+		return ;
+	}
+	if (log_job_was_running && !job && log_settings && log_settings.job)
+		say(lang_text(1262, Number(log_settings.job.files || 0).toLocaleString()));
+	log_job_was_running = false;
 	if (log_settings)
 	{
 		if (!log_settings.audit.signins)
@@ -2238,15 +2351,29 @@ async function
 		if (!log_settings.files)
 			off.push(lang_text(1106));
 	}
+	/* A FOLDER STILL HAS THE FIRST VERSION'S ENTRY FOR EVERYONE: SERVICES TOO */
+	old = !!(log_settings && log_settings.files && (log_settings.shared || []).some(
+		function(item)
+		{
+			return (item.old);
+		}
+	));
 	if (error)
-		bar.appendChild(make("p", "", lang_text(1122, message_text(error))));
+		text = lang_text(1122, message_text(error));
+	else if (job)
+		text = job;
 	else if (off.length)
-		bar.appendChild(make("p", "", lang_text(1121, off.join(", "))));
+		text = lang_text(1121, off.join(", "));
+	else if (old)
+		text = lang_text(1253);
 	button.type = "button";
 	button.addEventListener("click", logs_settings_dialog);
-	if (error || off.length)
+	if (text)
+	{
+		bar.appendChild(make("p", "", text));
 		bar.appendChild(button);
-	bar.hidden = !error && !off.length;
+	}
+	bar.hidden = !text;
 }
 
 /* "a";"b" WITH ITS QUOTES DOUBLED, SO EXCEL READS IT AS IT IS */
@@ -2349,7 +2476,12 @@ async function
 			body.appendChild(files);
 			parts.files = field(files, lang_text(1210), select_input("dlg_logs_files", [{ value: "0", text: lang_text(1211) }, { value: "1", text: lang_text(1212) }, { value: "2", text: lang_text(1213) }], String(settings.files)));
 			body.appendChild(make("p", "hint", lang_text(1214)));
+			body.appendChild(make("p", "hint", lang_text(1263)));
 			body.appendChild(make("p", "hint", watched.length ? lang_text(1215, watched.join(", ")) : lang_text(1216)));
+			body.appendChild(make("p", "form_part", lang_text(1249)));
+			parts.ignored = make("div", "ignore_list");
+			body.appendChild(parts.ignored);
+			show_ignored(parts.ignored, settings.ignore || []);
 			body.appendChild(make("p", "form_part", lang_text(1217)));
 			body.appendChild(security);
 			parts.security_mb = field(security, lang_text(1218), text_input("dlg_logs_security_mb", String((settings.security && settings.security.max_mb) || 20), "number"));
@@ -2425,12 +2557,137 @@ async function
 				archive: parts.archive.value === "1"
 			};
 
-			if (Number(parts.files.value) !== settings.files)
+			/* A CHANGE, OR THE OLD ENTRY FOR EVERYONE STILL ON A FOLDER */
+			if (Number(parts.files.value) !== settings.files || (Number(parts.files.value) && (settings.shared || []).some(
+				function(item)
+				{
+					return (item.old);
+				}
+			)))
 				args.files = Number(parts.files.value);
+			/* THE LAST RUN WAS STOPPED OR FAILED: FINISH IT, EVEN UNCHANGED */
+			if (settings.job && !settings.job.running && (settings.job.stopped || settings.job.error))
+			{
+				args.files = Number(parts.files.value);
+				args.again = true;
+			}
 			if (parts.security_folder.value.trim() !== security_folder)
 				args.security_folder = parts.security_folder.value.trim();
 			say(lang_text(1227));
 			res = await run("logs.configure", args, lang_text(1226));
+			if (res.ok)
+				log_settings = res.data;
+
+			return (res.ok);
+		}
+	);
+	if (answer)
+		await load_logs(false);
+	else
+		show_log_notice(log_notice_error); /* "STOP IGNORING" MAY HAVE STARTED THE JOB */
+}
+
+/* THE IGNORE LIST IN THE SETTINGS DIALOG, EACH WITH ITS "STOP IGNORING" */
+function
+	show_ignored(box, list)
+{
+	const	kinds = { who: 1254, path: 1255, pc: 1256 };
+
+	clear(box);
+	if (!list.length)
+		box.appendChild(make("p", "hint", lang_text(1250)));
+
+	list.forEach(
+		function(item)
+		{
+			const	row = make("div", "pane_row");
+			const	button = make("button", "", lang_text(1251));
+
+			row.appendChild(make("span", "", lang_text(kinds[item.kind]) + ": " + item.value));
+			button.type = "button";
+			button.addEventListener(
+				"click",
+				async function()
+				{
+					const	res = await run("logs.ignore", { kind: item.kind, value: item.value, remove: true }, lang_text(1252, item.value));
+
+					if (!res.ok)
+						return ;
+
+					log_settings = res.data;
+					show_ignored(box, res.data.ignore || []);
+				}
+			);
+			row.appendChild(button);
+			box.appendChild(row);
+		}
+	);
+}
+
+/* IGNORE THE SELECTED ROW'S ACCOUNT, FOLDER OR COMPUTER FROM NOW ON */
+async function
+	ignore_log_dialog()
+{
+	const	row = log_rows[selected_log];
+	const	radios = {};
+	var		values;
+	var		value;
+	var		answer;
+
+	if (!row)
+		return ;
+
+	values = log_ignorable(row);
+	answer = await dialog(
+		lang_text(1241),
+		function(body)
+		{
+			const	list = make("div", "choice_list");
+			const	first = ["who", "path", "pc"].find(
+				function(kind)
+				{
+					return (values[kind]);
+				}
+			) || "who";
+
+			body.appendChild(make("p", "", lang_text(1242)));
+			body.appendChild(list);
+			[["who", 1243], ["path", 1244], ["pc", 1245]].forEach(
+				function(pair)
+				{
+					radios[pair[0]] = radio_input(list, "dlg_ignore_kind", "dlg_ignore_" + pair[0], lang_text(pair[1]), pair[0] === first);
+					radios[pair[0]].disabled = !values[pair[0]];
+					radios[pair[0]].addEventListener(
+						"change",
+						function()
+						{
+							value.value = values[pair[0]];
+						}
+					);
+				}
+			);
+			value = text_input("dlg_ignore_value", values[first]);
+			body.appendChild(value);
+			body.appendChild(make("p", "hint", lang_text(1246)));
+		},
+		[
+			{ text: lang_text(1247), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	kind = ["who", "path", "pc"].find(
+				function(item)
+				{
+					return (radios[item].checked);
+				}
+			);
+			var		res;
+
+			if (!kind || !value.value.trim())
+				return (false);
+
+			res = await run("logs.ignore", { kind: kind, value: value.value.trim() }, lang_text(1248, value.value.trim()));
 			if (res.ok)
 				log_settings = res.data;
 
@@ -2490,6 +2747,7 @@ function
 		}
 	);
 	by_id("logs_csv").addEventListener("click", save_logs_csv);
+	by_id("logs_ignore").addEventListener("click", ignore_log_dialog);
 	by_id("logs_settings").addEventListener("click", logs_settings_dialog);
 }
 
@@ -2669,10 +2927,14 @@ function
 			{
 				var		keep;
 
-				if (busy)
+				if (closed)
 					return ;
 
-				if (before_close && value !== null)
+				/* CLOSE (X, ESC, ALT+F4) ALWAYS WORKS: WHAT RUNS GOES ON BEHIND */
+				if (busy && value !== null)
+					return ;
+
+				if (!busy && before_close && value !== null)
 				{
 					busy = true;
 					footer.querySelectorAll("button").forEach(
@@ -2682,6 +2944,9 @@ function
 						}
 					);
 					keep = await before_close(value);
+					if (closed)
+						return ;
+
 					footer.querySelectorAll("button").forEach(
 						function(button)
 						{

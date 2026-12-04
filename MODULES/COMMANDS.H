@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -136,6 +136,8 @@
  * static int	CMD_LOGS_CONFIGURE(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_LOGS_ADD(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_LOGS_EXPORT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_IGNORE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_LOGS_STOP(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_HERE_FILE_SAVE(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_HERE_OPEN_FOLDER(wv_value *, S_JSON *, char *, size_t);
  */
@@ -205,6 +207,8 @@ static const S_COMMAND G_COMMANDS[] = {
 	{ "logs.configure", &CMD_LOGS_CONFIGURE },
 	{ "logs.add", &CMD_LOGS_ADD },
 	{ "logs.export", &CMD_LOGS_EXPORT },
+	{ "logs.ignore", &CMD_LOGS_IGNORE },
+	{ "logs.stop", &CMD_LOGS_STOP },
 	/* "here.": ALWAYS IN THE WINDOW'S PROCESS, NEVER THE HELPER (main.c) */
 	{ "here.uses.list", &CMD_HERE_USES_LIST },
 	{ "here.uses.delete", &CMD_HERE_USES_DELETE },

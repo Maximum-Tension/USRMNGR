@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -27,10 +27,11 @@
 |*| OPENED FROM OTHER COMPUTERS AND SHARES CHANGED (5140 TO 5144) AND FILES  |*|
 |*| CHANGED, DELETED OR OPENED IN THE SHARED FOLDERS (4663, WITH THE         |*|
 |*| COMPUTER THEY CAME FROM, FROM ITS 4624). THE SETTINGS TURN WINDOWS'      |*|
-|*| AUDIT POLICY ON OR OFF, PUT THE AUDIT ENTRY ON EVERY SHARED FOLDER, AND  |*|
-|*| SET THE SECURITY LOG'S SIZE, PLACE AND WHAT HAPPENS WHEN IT IS FULL. ALL |*|
-|*| OF IT NEEDS THE ADMINISTRATOR HELPER. wevtapi.dll IS LOADED HERE, SO     |*|
-|*| MAKE.bat NEEDS NO NEW LIBRARY.                                           |*|
+|*| AUDIT POLICY ON OR OFF, PUT THE AUDIT ENTRY ON EVERY SHARED FOLDER (FOR  |*|
+|*| PEOPLE ONLY: SERVICES ARE NOT RECORDED), AND SET THE SECURITY LOG'S      |*|
+|*| SIZE, PLACE AND WHAT HAPPENS WHEN IT IS FULL. ALL OF IT NEEDS THE        |*|
+|*| ADMINISTRATOR HELPER. wevtapi.dll IS LOADED HERE, SO MAKE.bat NEEDS NO   |*|
+|*| NEW LIBRARY.                                                             |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -42,8 +43,10 @@
 |* : 5| await usrmngr.call("logs.configure", { actions: true, files: "chan  : *|
 |* : 6|     signins: true, accounts: true, shares: true, max_mb: 10,        : *|
 |* : 7|     security_mb: 128, archive: false });                            : *|
-|* : 8| await usrmngr.call("logs.export", { path: "D:\\Security.evtx" });   : *|
-|* : 9|                                                                     : *|
+|* : 8| await usrmngr.call("logs.ignore", { kind: "who",                    : *|
+|* : 9|     value: "NT SERVICE\\MSSQLSERVER" });                            : *|
+|* :10| await usrmngr.call("logs.export", { path: "D:\\Security.evtx" });   : *|
+|* :11|                                                                     : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -76,6 +79,8 @@
  * static int				ARG_BOOL(wv_value *, const char *, int);
  * static long				ARG_INT(wv_value *, const char *, long);
  * static int				PROCESS_IS_ELEVATED(void);
+ * static const char		*TEXT_OR(const char *, const char *);
+ * static const WCHAR		*WTEXT_OR(const WCHAR *, const WCHAR *);
  * static char				*WIDE_TO_UTF8(const WCHAR *);
  * static WCHAR				*UTF8_TO_WIDE(const char *);
  * static void				ERROR_TEXT(DWORD, char *, size_t);
@@ -355,6 +360,372 @@ static void
 }
 /* **************************** [^] SETTINGS [^] **************************** */
 
+/* ************************ [v] THE IGNORE LIST [v] ************************* */
+/*
+# ACCOUNTS, FOLDERS AND COMPUTERS WHOSE ENTRIES ARE NEVER SHOWN AND NEVER
+# WRITTEN INTO USRMNGR.log. "Ignore" (REG_MULTI_SZ) IN THE LOGS KEY, ONE
+# "w:ACCOUNT", "p:FOLDER" OR "c:COMPUTER" A LINE. AN IGNORED FOLDER IS ALSO
+# CUT OFF FROM THE AUDIT ENTRY ABOVE IT, SO WINDOWS STOPS RECORDING IT.
+*/
+#define LOCALMACRO__IGNORE_MAX 200
+
+typedef struct S_IGNORE
+{
+	char	KIND; /* 'w' AN ACCOUNT, 'p' A FOLDER, 'c' A COMPUTER */
+	WCHAR	VALUE[MAX_PATH];
+}	S_IGNORE;
+
+typedef struct S_IGNORES
+{
+	int			COUNT;
+	S_IGNORE	ITEMS[LOCALMACRO__IGNORE_MAX];
+}	S_IGNORES;
+
+/* "who" -> 'w', "path" -> 'p', "pc" -> 'c'; 0 FOR ANYTHING ELSE */
+static char
+	LOCALFUNCTION__IGNORE_KIND(const char *NAME)
+{
+	if (NAME == NULL)
+		return (0);
+
+	if (strcmp(NAME, "who") == 0)
+		return ('w');
+
+	if (strcmp(NAME, "path") == 0)
+		return ('p');
+
+	if (strcmp(NAME, "pc") == 0)
+		return ('c');
+
+	return (0);
+}
+
+static const char *
+	LOCALFUNCTION__IGNORE_NAME(char KIND)
+{
+	if (KIND == 'w')
+		return ("who");
+
+	if (KIND == 'p')
+		return ("path");
+
+	return ("pc");
+}
+
+/* A NEW LIST (free() IT), EMPTY WHEN THERE IS NONE. NULL = OUT OF MEMORY */
+static S_IGNORES *
+	LOCALFUNCTION__IGNORE_LOAD(void)
+{
+	S_IGNORES	*LIST;
+	WCHAR		*TEXT;
+	WCHAR		*AT;
+	HKEY		KEY;
+	DWORD		SIZE;
+	DWORD		TYPE;
+
+	LIST = (S_IGNORES *)calloc(1, sizeof(S_IGNORES));
+
+	if (
+		(LIST == NULL) ||
+		(
+			RegOpenKeyExW(
+				HKEY_LOCAL_MACHINE,
+				LOCALMACRO__LOGS_KEY,
+				0,
+				KEY_READ | KEY_WOW64_64KEY,
+				&KEY
+			) != ERROR_SUCCESS
+		)
+	)
+		return (LIST);
+
+	SIZE = 0;
+	TEXT = NULL;
+
+	if (
+		(
+			RegQueryValueExW(
+				KEY, L"Ignore", NULL, &TYPE, NULL, &SIZE
+			) == ERROR_SUCCESS
+		) &&
+		(TYPE == REG_MULTI_SZ) &&
+		(SIZE > 0)
+	)
+		TEXT = (WCHAR *)calloc(1, SIZE + 2 * sizeof(WCHAR));
+
+	if (
+		(TEXT != NULL) &&
+		(
+			RegQueryValueExW(
+				KEY, L"Ignore", NULL, &TYPE, (BYTE *)TEXT, &SIZE
+			) == ERROR_SUCCESS
+		)
+	)
+	{
+		for (AT = TEXT;
+			 (*AT != L'\0') && (LIST->COUNT < LOCALMACRO__IGNORE_MAX);
+			 AT += lstrlenW(AT) + 1)
+		{
+			if (
+				(lstrlenW(AT) < 3) ||
+				(AT[1] != L':') ||
+				((AT[0] != L'w') && (AT[0] != L'p') && (AT[0] != L'c'))
+			)
+				continue ;
+
+			LIST->ITEMS[LIST->COUNT].KIND = (char)AT[0];
+			lstrcpynW(LIST->ITEMS[LIST->COUNT].VALUE, AT + 2, MAX_PATH);
+			LIST->COUNT++;
+		}
+	}
+
+	free(TEXT);
+	RegCloseKey(KEY);
+	return (LIST);
+}
+
+static LONG
+	LOCALFUNCTION__IGNORE_SAVE(const S_IGNORES *LIST)
+{
+	WCHAR	*TEXT;
+	WCHAR	*AT;
+	HKEY	KEY;
+	LONG	STATUS;
+	int		INDEX;
+
+	TEXT = (WCHAR *)
+		calloc((size_t)LIST->COUNT * (MAX_PATH + 3) + 2, sizeof(WCHAR));
+
+	if (TEXT == NULL)
+		return (ERROR_NOT_ENOUGH_MEMORY);
+
+	AT = TEXT;
+
+	for (INDEX = 0; INDEX < LIST->COUNT; INDEX++)
+		AT += wsprintfW(
+				  AT,
+				  L"%c:%s",
+				  LIST->ITEMS[INDEX].KIND,
+				  LIST->ITEMS[INDEX].VALUE
+			  ) +
+			1;
+
+	*AT++ = L'\0';
+	STATUS = RegCreateKeyExW(
+		HKEY_LOCAL_MACHINE,
+		LOCALMACRO__LOGS_KEY,
+		0,
+		NULL,
+		0,
+		KEY_SET_VALUE | KEY_WOW64_64KEY,
+		NULL,
+		&KEY,
+		NULL
+	);
+
+	if (STATUS == ERROR_SUCCESS)
+	{
+		STATUS = RegSetValueExW(
+			KEY,
+			L"Ignore",
+			0,
+			REG_MULTI_SZ,
+			(BYTE *)TEXT,
+			(DWORD)((AT - TEXT) * sizeof(WCHAR))
+		);
+		RegCloseKey(KEY);
+	}
+
+	free(TEXT);
+	return (STATUS);
+}
+
+/*
+# 1 WHEN TEXT IS IGNORED AS THIS KIND. AN ACCOUNT MATCHES "PC\NAME" AND
+# "NAME" WITHOUT CASE; A FOLDER MATCHES ITSELF AND EVERYTHING IN IT.
+*/
+static int
+	LOCALFUNCTION__IGNORE_TEXT(
+		const S_IGNORES *LIST,
+		char KIND,
+		const WCHAR *TEXT
+	)
+{
+	const WCHAR	*RULE;
+	const WCHAR	*NAME;
+	int			LENGTH;
+	int			INDEX;
+
+	if ((LIST == NULL) || (TEXT == NULL) || (TEXT[0] == L'\0'))
+		return (0);
+
+	NAME = wcsrchr(TEXT, L'\\');
+
+	for (INDEX = 0; INDEX < LIST->COUNT; INDEX++)
+	{
+		RULE = LIST->ITEMS[INDEX].VALUE;
+
+		if (LIST->ITEMS[INDEX].KIND != KIND)
+			continue ;
+
+		if ((KIND != 'p') && (lstrcmpiW(RULE, TEXT) == 0))
+			return (1);
+
+		if (
+			(KIND == 'w') &&
+			(NAME != NULL) &&
+			(wcschr(RULE, L'\\') == NULL) &&
+			(lstrcmpiW(RULE, NAME + 1) == 0)
+		)
+			return (1);
+
+		LENGTH = lstrlenW(RULE);
+
+		if (
+			(KIND != 'p') ||
+			(LENGTH == 0) ||
+			(_wcsnicmp(TEXT, RULE, (size_t)LENGTH) != 0)
+		)
+			continue ;
+
+		/* THE FOLDER ITSELF, OR SOMETHING IN IT ("D:\A" IS NOT "D:\AB") */
+		if ((TEXT[LENGTH] == L'\0') || (TEXT[LENGTH] == L'\\'))
+			return (1);
+
+		if (RULE[LENGTH - 1] == L'\\')
+			return (1);
+	}
+
+	return (0);
+}
+
+/* THE SAME FOR A UTF-8 STRING OF A PARSED ROW ("\??\D:\X" -> "D:\X") */
+static int
+	LOCALFUNCTION__IGNORE_VALUE(
+		const S_IGNORES *LIST,
+		char KIND,
+		wv_value *VALUE
+	)
+{
+	WCHAR	*WIDE;
+	WCHAR	*AT;
+	int		FOUND;
+
+	if (wv_string(VALUE) == NULL)
+		return (0);
+
+	WIDE = UTF8_TO_WIDE(wv_string(VALUE));
+	AT = WIDE;
+
+	if ((AT != NULL) && (wcsncmp(AT, L"\\??\\", 4) == 0))
+		AT += 4;
+
+	FOUND = LOCALFUNCTION__IGNORE_TEXT(LIST, KIND, AT);
+	free(WIDE);
+	return (FOUND);
+}
+
+/* "DOMAIN\NAME" OF TWO FIELDS OF AN EVENT'S DATA, CHECKED AS AN ACCOUNT */
+static int
+	LOCALFUNCTION__IGNORE_ACCOUNT(
+		const S_IGNORES *LIST,
+		wv_value *DATA,
+		const char *DOMAIN_KEY,
+		const char *NAME_KEY
+	)
+{
+	const char	*DOMAIN_NAME;
+	const char	*NAME;
+	char		*TEXT;
+	WCHAR		*WIDE;
+	int			FOUND;
+
+	DOMAIN_NAME = wv_string(wv_get(DATA, DOMAIN_KEY));
+	NAME = wv_string(wv_get(DATA, NAME_KEY));
+
+	if ((NAME == NULL) || (NAME[0] == '\0'))
+		return (0);
+
+	TEXT = (char *)malloc(strlen(NAME) + 2 + strlen(TEXT_OR(DOMAIN_NAME, "")));
+
+	if (TEXT == NULL)
+		return (0);
+
+	strcpy(TEXT, NAME);
+
+	if ((DOMAIN_NAME != NULL) && (DOMAIN_NAME[0] != '\0'))
+		sprintf(TEXT, "%s\\%s", DOMAIN_NAME, NAME);
+
+	WIDE = UTF8_TO_WIDE(TEXT);
+	FOUND = LOCALFUNCTION__IGNORE_TEXT(LIST, 'w', WIDE);
+	free(WIDE);
+	free(TEXT);
+	return (FOUND);
+}
+
+/* A LINE OF USRMNGR.log: {"t","pc","by","cmd","what":{"path",...}} */
+static int
+	LOCALFUNCTION__IGNORE_ENTRY(const S_IGNORES *LIST, wv_value *ENTRY)
+{
+	return (
+		LOCALFUNCTION__IGNORE_VALUE(LIST, 'w', wv_get(ENTRY, "by")) ||
+		LOCALFUNCTION__IGNORE_VALUE(LIST, 'c', wv_get(ENTRY, "pc")) ||
+		LOCALFUNCTION__IGNORE_VALUE(
+			LIST,
+			'p',
+			wv_get(wv_get(ENTRY, "what"), "path")
+		)
+	);
+}
+
+/* A ROW OF logs.read, AS JSON TEXT: 1 = IGNORED */
+static int
+	LOCALFUNCTION__IGNORE_ROW(const S_IGNORES *LIST, const char *JSON)
+{
+	static const char	*PATHS[] = { "ObjectName", "ShareLocalPath", NULL };
+	static const char *PCS[] = { "FromName",
+								 "FromIp",
+								 "WorkstationName",
+								 "IpAddress",
+								 NULL };
+	wv_value	*ROW;
+	wv_value	*DATA;
+	int			FOUND;
+	int			INDEX;
+
+	if ((LIST == NULL) || (LIST->COUNT == 0))
+		return (0);
+
+	ROW = wv_parse(JSON);
+	DATA = wv_get(ROW, "data");
+	FOUND = LOCALFUNCTION__IGNORE_ENTRY(LIST, wv_get(ROW, "entry")) ||
+		LOCALFUNCTION__IGNORE_ACCOUNT(
+				LIST,
+				DATA,
+				"SubjectDomainName",
+				"SubjectUserName"
+		) ||
+		LOCALFUNCTION__IGNORE_ACCOUNT(
+				LIST,
+				DATA,
+				"TargetDomainName",
+				"TargetUserName"
+		);
+
+	for (INDEX = 0; !FOUND && (PATHS[INDEX] != NULL); INDEX++)
+		FOUND =
+			LOCALFUNCTION__IGNORE_VALUE(LIST, 'p', wv_get(DATA, PATHS[INDEX]));
+
+	for (INDEX = 0; !FOUND && (PCS[INDEX] != NULL); INDEX++)
+		FOUND =
+			LOCALFUNCTION__IGNORE_VALUE(LIST, 'c', wv_get(DATA, PCS[INDEX]));
+
+	wv_free(ROW);
+	return (FOUND);
+}
+
+/* ************************ [^] THE IGNORE LIST [^] ************************* */
+
 /* *********************** [v] USRMNGR'S OWN LOG [v] ************************ */
 /* A FOLDER AND THE FOLDERS ABOVE IT; SA ONLY FOR THE LAST ONE */
 static void
@@ -454,7 +825,8 @@ static void
 		"target",     "computer",  "user",    "email",   "app",    "host",
 		"queue",      "driver",    "local",   "folder",  "id",     "what",
 		"how",        "rights",    "sid",     "account", "kind",   "in_server",
-		"out_server", "inf",       "enabled", "admin",   "files",  NULL
+		"out_server", "inf",       "enabled", "admin",   "files",  "value",
+		"remove",     NULL
 	};
 	wv_value	*VALUE;
 	char		TEXT[256];
@@ -502,6 +874,36 @@ static long long
 	return ((long long)((VALUE.QuadPart - 116444736000000000ULL) / 10000ULL));
 }
 
+/* WHO DID IT OR THE FOLDER IT WAS ON IS IGNORED: NO LINE */
+static int
+	LOCALFUNCTION__LOGS_ACTION_IGNORED(wv_value *ARGS, const char *BY)
+{
+	S_IGNORES	*LIST;
+	WCHAR		ME[512];
+	WCHAR		*WIDE;
+	int			FOUND;
+
+	LIST = LOCALFUNCTION__IGNORE_LOAD();
+
+	if ((LIST == NULL) || (LIST->COUNT == 0))
+	{
+		free(LIST);
+		return (0);
+	}
+
+	LOGS_ME(ME, 512);
+	WIDE = NULL;
+
+	if ((BY != NULL) && (BY[0] != '\0'))
+		WIDE = UTF8_TO_WIDE(BY);
+
+	FOUND = LOCALFUNCTION__IGNORE_TEXT(LIST, 'w', WTEXT_OR(WIDE, ME)) ||
+		LOCALFUNCTION__IGNORE_VALUE(LIST, 'p', wv_get(ARGS, "path"));
+	free(WIDE);
+	free(LIST);
+	return (FOUND);
+}
+
 /*
 # ONE LINE IN USRMNGR.log: {"t":MS,"pc":..,"by":..,"cmd":..,"what":{..}}.
 # BY IS NULL FOR THIS PROCESS'S OWN USER. NOTHING WHEN THE LOG IS OFF.
@@ -522,6 +924,9 @@ static void
 	LOCALFUNCTION__LOGS_LOAD(&LOGS);
 
 	if (!LOGS.ACTIONS || (CMD == NULL))
+		return ;
+
+	if (LOCALFUNCTION__LOGS_ACTION_IGNORED(ARGS, BY))
 		return ;
 
 	LOCALFUNCTION__LOGS_FOLDER(LOGS.FOLDER);
@@ -754,64 +1159,278 @@ static DWORD
 /* ********************* [^] WINDOWS' AUDIT POLICY [^] ********************** */
 
 /* **************** [v] THE SHARED FOLDERS' AUDIT ENTRY [v] ***************** */
-/* WHICH OF OUR TWO ENTRIES A FOLDER HAS: 0 NONE, 1 CHANGES, 2 ALSO OPENS */
-static int
-	LOCALFUNCTION__WATCH_STATE(PACL SACL)
-{
-	SYSTEM_AUDIT_ACE			*ACE;
-	SID_IDENTIFIER_AUTHORITY	WORLD = { SECURITY_WORLD_SID_AUTHORITY };
-	PSID						EVERYONE;
-	WORD						INDEX;
-	int							STATE;
+/*
+# THE AUDIT ENTRY IS FOR PEOPLE ONLY: SIGNED IN OVER THE NETWORK (NETWORK),
+# AT THE PC (INTERACTIVE) OR WITH REMOTE DESKTOP (REMOTE INTERACTIVE).
+# SERVICES (SQL SERVER, BACKUPS, ANTIVIRUS) ARE NONE OF THESE, SO WINDOWS DOES
+# NOT EVEN WRITE THEIR FILE ACCESSES. THE FIRST VERSION USED EVERYONE (S-1-1-0);
+# IT IS STILL KNOWN, TO BE REPLACED.
+*/
+#define LOCALMACRO__PEOPLE 3
+#define LOCALMACRO__RID_REMOTE 14 /* SECURITY_REMOTE_LOGON_RID */
 
-	STATE = 0;
+static void
+	LOCALFUNCTION__WATCH_SIDS(PSID *PEOPLE, PSID *EVERYONE)
+{
+	SID_IDENTIFIER_AUTHORITY	NT = { SECURITY_NT_AUTHORITY };
+	SID_IDENTIFIER_AUTHORITY	WORLD = { SECURITY_WORLD_SID_AUTHORITY };
+	static const DWORD RIDS[LOCALMACRO__PEOPLE] = { SECURITY_NETWORK_RID,
+													SECURITY_INTERACTIVE_RID,
+													LOCALMACRO__RID_REMOTE };
+	int	INDEX;
+
+	for (INDEX = 0; INDEX < LOCALMACRO__PEOPLE; INDEX++)
+		if (
+			!AllocateAndInitializeSid(
+				&NT, 1, RIDS[INDEX], 0, 0, 0, 0, 0, 0, 0, &PEOPLE[INDEX]
+			)
+		)
+			PEOPLE[INDEX] = NULL;
 
 	if (
-		(SACL == NULL) ||
 		!AllocateAndInitializeSid(
-			&WORLD, 1, SECURITY_WORLD_RID, 0, 0, 0, 0, 0, 0, 0, &EVERYONE
+			&WORLD, 1, SECURITY_WORLD_RID, 0, 0, 0, 0, 0, 0, 0, EVERYONE
+		)
+	)
+		*EVERYONE = NULL;
+}
+
+static void
+	LOCALFUNCTION__WATCH_SIDS_FREE(PSID *PEOPLE, PSID EVERYONE)
+{
+	int	INDEX;
+
+	for (INDEX = 0; INDEX < LOCALMACRO__PEOPLE; INDEX++)
+		if (PEOPLE[INDEX] != NULL)
+			FreeSid(PEOPLE[INDEX]);
+
+	if (EVERYONE != NULL)
+		FreeSid(EVERYONE);
+}
+
+/* 0 = NOT OURS, 1 = FOR PEOPLE, 2 = THE OLD ONE FOR EVERYONE */
+static int
+	LOCALFUNCTION__WATCH_OURS(
+		SYSTEM_AUDIT_ACE *ACE,
+		PSID *PEOPLE,
+		PSID EVERYONE
+	)
+{
+	int	INDEX;
+
+	if (
+		(ACE->Header.AceType != SYSTEM_AUDIT_ACE_TYPE) ||
+		(
+			(ACE->Mask != LOCALMACRO__MASK_CHANGES) &&
+			(ACE->Mask != LOCALMACRO__MASK_OPENS)
 		)
 	)
 		return (0);
 
+	if ((EVERYONE != NULL) && EqualSid((PSID)&ACE->SidStart, EVERYONE))
+		return (2);
+
+	for (INDEX = 0; INDEX < LOCALMACRO__PEOPLE; INDEX++)
+		if (
+			(PEOPLE[INDEX] != NULL) &&
+			EqualSid((PSID)&ACE->SidStart, PEOPLE[INDEX])
+		)
+			return (1);
+
+	return (0);
+}
+
+/*
+# WHICH OF OUR ENTRIES A FOLDER HAS: 0 NONE, 1 CHANGES, 2 ALSO OPENS.
+# *OLD = 1 WHEN IT IS STILL THE ONE FOR EVERYONE (SERVICES RECORDED TOO).
+*/
+static int
+	LOCALFUNCTION__WATCH_STATE(PACL SACL, int *OLD)
+{
+	SYSTEM_AUDIT_ACE	*ACE;
+	PSID				PEOPLE[LOCALMACRO__PEOPLE];
+	PSID				EVERYONE;
+	WORD				INDEX;
+	int					KIND;
+	int					STATE;
+
+	STATE = 0;
+	*OLD = 0;
+
+	if (SACL == NULL)
+		return (0);
+
+	LOCALFUNCTION__WATCH_SIDS(PEOPLE, &EVERYONE);
+
 	for (INDEX = 0; INDEX < SACL->AceCount; INDEX++)
 	{
-		if (
-			!GetAce(SACL, INDEX, (LPVOID *)&ACE) ||
-			(ACE->Header.AceType != SYSTEM_AUDIT_ACE_TYPE) ||
-			!EqualSid((PSID)&ACE->SidStart, EVERYONE)
-		)
+		if (!GetAce(SACL, INDEX, (LPVOID *)&ACE))
 			continue ;
 
-		if (ACE->Mask == LOCALMACRO__MASK_CHANGES)
-			STATE = 1;
-		else if (ACE->Mask == LOCALMACRO__MASK_OPENS)
+		KIND = LOCALFUNCTION__WATCH_OURS(ACE, PEOPLE, EVERYONE);
+
+		if (KIND == 0)
+			continue ;
+
+		if (KIND == 2)
+			*OLD = 1;
+
+		STATE = 1;
+
+		if (ACE->Mask == LOCALMACRO__MASK_OPENS)
 			STATE = 2;
 	}
 
-	FreeSid(EVERYONE);
+	LOCALFUNCTION__WATCH_SIDS_FREE(PEOPLE, EVERYONE);
 	return (STATE);
 }
 
 /*
-# PUTS OUR AUDIT ENTRY ON A FOLDER (MODE 1 OR 2) OR TAKES IT OFF (0); THE
-# OTHER ENTRIES STAY. WINDOWS COPIES IT DOWN TO EVERY FILE, WHICH TAKES A
-# WHILE IN A BIG FOLDER. NEEDS SeSecurityPrivilege (WORKER_PRIVILEGES).
+# THE JOB'S PROGRESS. THE JOB THREAD WRITES IT, logs.settings READS IT; BOTH
+# UNDER G_JOB_LOCK, EXCEPT THE COUNTERS (INTERLOCKED).
+*/
+typedef struct S_JOB_TASK
+{
+	struct S_JOB_TASK	*NEXT;
+	int					KIND; /* 0, 1, 2 = LOGS_WATCH'S MODE; OR A JOB_ BELOW */
+	WCHAR				PATH[MAX_PATH];
+}	S_JOB_TASK;
+
+#define LOCALMACRO__JOB_SKIP 3 /* AN IGNORED FOLDER: NOTHING FROM ABOVE */
+#define LOCALMACRO__JOB_UNSKIP 4 /* NOT IGNORED ANY MORE */
+
+static CRITICAL_SECTION	G_JOB_LOCK;
+static int				G_JOB_READY;
+static S_JOB_TASK		*G_JOB_FIRST;
+static HANDLE			G_JOB_THREAD;
+static int				G_JOB_RUNNING;
+static volatile LONG	G_JOB_CANCEL;
+static volatile LONG	G_JOB_FILES; /* FILES AND FOLDERS DONE IN THIS RUN */
+static volatile LONG	G_JOB_LEFT; /* SHARED FOLDERS LEFT, THE ONE NOW TOO */
+static WCHAR			G_JOB_NOW[MAX_PATH];
+static WCHAR			G_JOB_FAILED_AT[MAX_PATH];
+static DWORD			G_JOB_STATUS; /* THE FIRST ERROR OF THE LAST RUN */
+
+/*
+# TreeSetNamedSecurityInfoW (VISTA AND LATER) DOES WHAT SetNamedSecurityInfoW
+# DOES, BUT CALLS BACK FOR EVERY FILE: THE PAGE SEES HOW FAR IT IS, AND
+# "STOP" CAN STOP IT. OLD HEADERS DO NOT HAVE IT: OWN TYPES, LOADED BY NAME.
+*/
+#define LOCALMACRO__TREE_SET 1 /* TREE_SEC_INFO_SET */
+#define LOCALMACRO__PROG_EVERY 2 /* ProgressInvokeEveryObject */
+#define LOCALMACRO__PROG_CANCEL 4 /* ProgressCancelOperation */
+
+typedef VOID F_TREE_PROGRESS(LPWSTR, DWORD, int *, PVOID, PVOID);
+typedef DWORD WINAPI F_TREE_SET(
+	LPWSTR,
+	SE_OBJECT_TYPE,
+	SECURITY_INFORMATION,
+	PSID,
+	PSID,
+	PACL,
+	PACL,
+	DWORD,
+	F_TREE_PROGRESS *,
+	int,
+	PVOID
+);
+
+static VOID
+	LOCALFUNCTION__JOB_PROGRESS(
+		LPWSTR NAME,
+		DWORD STATUS,
+		int *INVOKE,
+		PVOID ARGS,
+		PVOID SET
+	)
+{
+	LONG	DONE;
+
+	(void)STATUS;
+	(void)ARGS;
+	(void)SET;
+	DONE = InterlockedIncrement(&G_JOB_FILES);
+
+	if (((DONE & 63) == 1) && (NAME != NULL))
+	{
+		EnterCriticalSection(&G_JOB_LOCK);
+		lstrcpynW(G_JOB_NOW, NAME, MAX_PATH);
+		LeaveCriticalSection(&G_JOB_LOCK);
+	}
+
+	if (G_JOB_CANCEL)
+		*INVOKE = LOCALMACRO__PROG_CANCEL;
+}
+
+/* SETS A FOLDER'S AUDIT LIST, AND WINDOWS COPIES IT DOWN TO EVERY FILE */
+static DWORD
+	LOCALFUNCTION__WATCH_APPLY(
+		const WCHAR *PATH,
+		SECURITY_INFORMATION WHAT,
+		PACL SACL
+	)
+{
+	static F_TREE_SET	*TREE_SET;
+	static int			LOADED;
+	HMODULE				ADVAPI;
+
+	if (!LOADED)
+	{
+		LOADED = 1;
+		ADVAPI = GetModuleHandleW(L"advapi32.dll");
+
+		if (ADVAPI != NULL)
+			TREE_SET = (F_TREE_SET *)(void *)
+				GetProcAddress(ADVAPI, "TreeSetNamedSecurityInfoW");
+	}
+
+	if (TREE_SET == NULL)
+		return (SetNamedSecurityInfoW(
+			(LPWSTR)PATH,
+			SE_FILE_OBJECT,
+			WHAT,
+			NULL,
+			NULL,
+			NULL,
+			SACL
+		));
+
+	return (TREE_SET(
+		(LPWSTR)PATH,
+		SE_FILE_OBJECT,
+		WHAT,
+		NULL,
+		NULL,
+		NULL,
+		SACL,
+		LOCALMACRO__TREE_SET,
+		&LOCALFUNCTION__JOB_PROGRESS,
+		LOCALMACRO__PROG_EVERY,
+		NULL
+	));
+}
+
+/*
+# PUTS OUR AUDIT ENTRIES ON A FOLDER (MODE 1 OR 2) OR TAKES THEM OFF (0); THE
+# OTHER ENTRIES STAY. WINDOWS COPIES THEM DOWN TO EVERY FILE (NOT INTO AN
+# IGNORED FOLDER, WHICH TAKES NOTHING FROM ABOVE), WHICH TAKES A WHILE IN A
+# BIG FOLDER: ONLY THE JOB THREAD CALLS IT (LOGS_JOB_ADD).
+# NEEDS SeSecurityPrivilege (WORKER_PRIVILEGES).
 */
 static DWORD
 	LOGS_WATCH(const WCHAR *PATH, int MODE)
 {
-	SID_IDENTIFIER_AUTHORITY	WORLD = { SECURITY_WORLD_SID_AUTHORITY };
-	PSECURITY_DESCRIPTOR		SD;
-	ACL_SIZE_INFORMATION		SIZES;
-	SYSTEM_AUDIT_ACE			*ACE;
-	PSID						EVERYONE;
-	PACL						OLD;
-	PACL						NEW;
-	DWORD						ROOM;
-	DWORD						STATUS;
-	DWORD						MASK;
-	WORD						INDEX;
+	PSECURITY_DESCRIPTOR	SD;
+	ACL_SIZE_INFORMATION	SIZES;
+	SYSTEM_AUDIT_ACE		*ACE;
+	PSID					PEOPLE[LOCALMACRO__PEOPLE];
+	PSID					EVERYONE;
+	PACL					OLD;
+	PACL					NEW;
+	DWORD					ROOM;
+	DWORD					STATUS;
+	DWORD					MASK;
+	WORD					INDEX;
 
 	SD = NULL;
 	OLD = NULL;
@@ -829,17 +1448,8 @@ static DWORD
 	if (STATUS != ERROR_SUCCESS)
 		return (STATUS);
 
-	if (
-		!AllocateAndInitializeSid(
-			&WORLD, 1, SECURITY_WORLD_RID, 0, 0, 0, 0, 0, 0, 0, &EVERYONE
-		)
-	)
-	{
-		LocalFree(SD);
-		return (GetLastError());
-	}
-
-	ROOM = sizeof(ACL) + sizeof(SYSTEM_AUDIT_ACE) + 64;
+	LOCALFUNCTION__WATCH_SIDS(PEOPLE, &EVERYONE);
+	ROOM = sizeof(ACL) + LOCALMACRO__PEOPLE * (sizeof(SYSTEM_AUDIT_ACE) + 64);
 	memset(&SIZES, 0, sizeof(SIZES));
 
 	if (
@@ -859,17 +1469,8 @@ static DWORD
 		{
 			if (
 				!GetAce(OLD, INDEX, (LPVOID *)&ACE) ||
-				(ACE->Header.AceFlags & INHERITED_ACE)
-			)
-				continue ;
-
-			if (
-				(ACE->Header.AceType == SYSTEM_AUDIT_ACE_TYPE) &&
-				EqualSid((PSID)&ACE->SidStart, EVERYONE) &&
-				(
-					(ACE->Mask == LOCALMACRO__MASK_CHANGES) ||
-					(ACE->Mask == LOCALMACRO__MASK_OPENS)
-				)
+				(ACE->Header.AceFlags & INHERITED_ACE) ||
+				LOCALFUNCTION__WATCH_OURS(ACE, PEOPLE, EVERYONE)
 			)
 				continue ; /* OURS: PUT BACK BELOW AS IT IS ASKED NOW */
 
@@ -881,34 +1482,35 @@ static DWORD
 		if (MODE == 2)
 			MASK = LOCALMACRO__MASK_OPENS;
 
-		if (
-			(MODE > 0) &&
-			!AddAuditAccessAceEx(
-				NEW,
-				ACL_REVISION,
-				OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
-				MASK,
-				EVERYONE,
-				TRUE,
-				FALSE
+		for (INDEX = 0; (MODE > 0) && (INDEX < LOCALMACRO__PEOPLE) &&
+			 (STATUS == ERROR_SUCCESS);
+			 INDEX++)
+		{
+			if (
+				(PEOPLE[INDEX] != NULL) &&
+				!AddAuditAccessAceEx(
+					NEW,
+					ACL_REVISION,
+					OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+					MASK,
+					PEOPLE[INDEX],
+					TRUE,
+					FALSE
+				)
 			)
-		)
-			STATUS = GetLastError();
+				STATUS = GetLastError();
+		}
 
 		if (STATUS == ERROR_SUCCESS)
-			STATUS = SetNamedSecurityInfoW(
-				(LPWSTR)PATH,
-				SE_FILE_OBJECT,
+			STATUS = LOCALFUNCTION__WATCH_APPLY(
+				PATH,
 				SACL_SECURITY_INFORMATION,
-				NULL,
-				NULL,
-				NULL,
 				NEW
 			);
 	}
 
 	free(NEW);
-	FreeSid(EVERYONE);
+	LOCALFUNCTION__WATCH_SIDS_FREE(PEOPLE, EVERYONE);
 	LocalFree(SD);
 	return (STATUS);
 }
@@ -957,28 +1559,12 @@ static int
 
 typedef struct S_WATCH_JOB
 {
-	int		MODE;
-	DWORD	STATUS; /* THE FIRST ERROR */
-	S_JSON	*JSON; /* LISTING ONLY */
+	int			MODE;
+	int			AGAIN; /* EVERY SHARED FOLDER, EVEN ONE THAT LOOKS DONE */
+	DWORD		STATUS; /* THE FIRST ERROR */
+	S_JSON		*JSON; /* LISTING ONLY */
+	const WCHAR	*PATH; /* ONE SHARED FOLDER ONLY (AN IGNORED ONE, TAKEN BACK) */
 }	S_WATCH_JOB;
-
-static void
-	LOCALFUNCTION__LOGS_WATCH_ONE(
-		const WCHAR *PATH,
-		const WCHAR *NAME,
-		void *DATA
-	)
-{
-	S_WATCH_JOB	*JOB;
-	DWORD		STATUS;
-
-	(void)NAME;
-	JOB = (S_WATCH_JOB *)DATA;
-	STATUS = LOGS_WATCH(PATH, JOB->MODE);
-
-	if ((STATUS != ERROR_SUCCESS) && (JOB->STATUS == ERROR_SUCCESS))
-		JOB->STATUS = STATUS;
-}
 
 static void
 	LOCALFUNCTION__LOGS_LIST_ONE(
@@ -990,8 +1576,10 @@ static void
 	S_WATCH_JOB				*JOB;
 	PSECURITY_DESCRIPTOR	SD;
 	PACL					SACL;
+	int						OLD;
 
 	JOB = (S_WATCH_JOB *)DATA;
+	OLD = 0;
 	SD = NULL;
 	SACL = NULL;
 	JSON_OBJECT_BEGIN(JOB->JSON);
@@ -1013,14 +1601,387 @@ static void
 			&SD
 		) == ERROR_SUCCESS
 	)
-		JSON_INT(JOB->JSON, LOCALFUNCTION__WATCH_STATE(SACL));
+		JSON_INT(JOB->JSON, LOCALFUNCTION__WATCH_STATE(SACL, &OLD));
 	else
 		JSON_INT(JOB->JSON, -1); /* NOT READABLE */
 
+	JSON_KEY(JOB->JSON, "old"); /* STILL FOR EVERYONE: SERVICES RECORDED */
+	JSON_BOOL(JOB->JSON, OLD);
 	JSON_OBJECT_END(JOB->JSON);
 
 	if (SD != NULL)
 		LocalFree(SD);
+}
+
+/*
+# AN IGNORED FOLDER TAKES NO AUDIT ENTRY FROM ABOVE: AN EMPTY, PROTECTED
+# AUDIT LIST (SACL). UNIGNORED, IT TAKES THEM FROM ABOVE AGAIN.
+*/
+static DWORD
+	LOCALFUNCTION__IGNORE_FOLDER(const WCHAR *PATH, int SKIP)
+{
+	BYTE	BUFFER[sizeof(ACL) + 16];
+	PACL	EMPTY;
+	DWORD	FLAGS;
+	DWORD	WHAT;
+
+	FLAGS = GetFileAttributesW(PATH);
+
+	if (
+		(FLAGS == INVALID_FILE_ATTRIBUTES) ||
+		!(FLAGS & FILE_ATTRIBUTE_DIRECTORY) ||
+		(wcsncmp(PATH, L"\\\\", 2) == 0)
+	)
+		return (ERROR_SUCCESS); /* NOT A FOLDER OF THIS PC: ONLY HIDDEN */
+
+	EMPTY = (PACL)BUFFER;
+
+	if (!InitializeAcl(EMPTY, sizeof(BUFFER), ACL_REVISION))
+		return (GetLastError());
+
+	WHAT = SACL_SECURITY_INFORMATION | UNPROTECTED_SACL_SECURITY_INFORMATION;
+
+	if (SKIP)
+		WHAT = SACL_SECURITY_INFORMATION | PROTECTED_SACL_SECURITY_INFORMATION;
+
+	return (LOCALFUNCTION__WATCH_APPLY(PATH, WHAT, EMPTY));
+}
+/*
+# THE JOB THREAD: ONE TASK AFTER ANOTHER UNTIL NONE IS LEFT. THE COMMAND THAT
+# ASKED HAS ANSWERED LONG BEFORE; THE PAGE WATCHES IT WITH logs.settings.
+# A NAMED MUTEX KEEPS TWO HELPERS (THE WINDOW WAS CLOSED AND OPENED AGAIN)
+# FROM WORKING ON THE SAME FOLDERS AT ONCE.
+*/
+#define LOCALMACRO__JOB_MUTEX L"Global\\USRMNGR_LOGS_JOB"
+
+static int	G_JOB_WAITING; /* FOR THE OTHER HELPER'S JOB */
+static int	G_JOB_BUSY; /* A TASK IS RUNNING NOW */
+static int	G_JOB_STOPPED;
+
+static void
+	LOCALFUNCTION__JOB_INIT(void)
+{
+	if (!G_JOB_READY)
+	{
+		InitializeCriticalSection(&G_JOB_LOCK);
+		G_JOB_READY = 1;
+	}
+}
+
+static DWORD WINAPI
+	LOCALFUNCTION__JOB_THREAD(LPVOID UNUSED)
+{
+	S_JOB_TASK	*TASK;
+	HANDLE		MUTEX;
+	DWORD		STATUS;
+
+	(void)UNUSED;
+	MUTEX = CreateMutexW(NULL, FALSE, LOCALMACRO__JOB_MUTEX);
+
+	if (MUTEX != NULL)
+	{
+		G_JOB_WAITING = 1;
+		WaitForSingleObject(MUTEX, INFINITE); /* ABANDONED IS OURS TOO */
+		G_JOB_WAITING = 0;
+	}
+
+	for (;;)
+	{
+		EnterCriticalSection(&G_JOB_LOCK);
+		G_JOB_BUSY = 0;
+		TASK = G_JOB_FIRST;
+
+		if (TASK == NULL)
+		{
+			G_JOB_RUNNING = 0;
+			G_JOB_NOW[0] = L'\0';
+			LeaveCriticalSection(&G_JOB_LOCK);
+			break ;
+		}
+
+		G_JOB_FIRST = TASK->NEXT;
+		G_JOB_BUSY = 1;
+		G_JOB_CANCEL = 0; /* "STOP" EMPTIED THE LIST: THIS ONE CAME AFTER */
+		lstrcpynW(G_JOB_NOW, TASK->PATH, MAX_PATH);
+		LeaveCriticalSection(&G_JOB_LOCK);
+
+		if (TASK->KIND >= LOCALMACRO__JOB_SKIP)
+			STATUS = LOCALFUNCTION__IGNORE_FOLDER(
+				TASK->PATH,
+				TASK->KIND == LOCALMACRO__JOB_SKIP
+			);
+		else
+			STATUS = LOGS_WATCH(TASK->PATH, TASK->KIND);
+
+		EnterCriticalSection(&G_JOB_LOCK);
+
+		if (
+			(STATUS != ERROR_SUCCESS) &&
+			(STATUS != ERROR_CANCELLED) &&
+			(G_JOB_STATUS == ERROR_SUCCESS)
+		)
+		{
+			G_JOB_STATUS = STATUS;
+			lstrcpynW(G_JOB_FAILED_AT, TASK->PATH, MAX_PATH);
+		}
+
+		LeaveCriticalSection(&G_JOB_LOCK);
+		free(TASK);
+	}
+
+	if (MUTEX != NULL)
+	{
+		ReleaseMutex(MUTEX);
+		CloseHandle(MUTEX);
+	}
+
+	return (0);
+}
+
+/*
+# ADDS A TASK FOR A FOLDER: KIND 0, 1, 2 (ITS AUDIT ENTRY) OR JOB_SKIP,
+# JOB_UNSKIP. THE SAME FOLDER STILL WAITING WITH THE SAME SORT OF TASK: THE
+# NEWER ONE WINS. STARTS THE JOB THREAD WHEN IT IS NOT RUNNING.
+*/
+static void
+	LOGS_JOB_ADD(const WCHAR *PATH, int KIND)
+{
+	S_JOB_TASK	*TASK;
+	S_JOB_TASK	**AT;
+	S_JOB_TASK	*GONE;
+	HANDLE		THREAD;
+
+	if ((PATH == NULL) || (PATH[0] == L'\0') || (lstrlenW(PATH) >= MAX_PATH))
+		return ;
+
+	TASK = (S_JOB_TASK *)calloc(1, sizeof(S_JOB_TASK));
+
+	if (TASK == NULL)
+		return ;
+
+	TASK->KIND = KIND;
+	lstrcpynW(TASK->PATH, PATH, MAX_PATH);
+	LOCALFUNCTION__JOB_INIT();
+	EnterCriticalSection(&G_JOB_LOCK);
+	AT = &G_JOB_FIRST;
+
+	while (*AT != NULL)
+	{
+		GONE = *AT;
+
+		if (
+			(lstrcmpiW(GONE->PATH, PATH) == 0) &&
+			(
+				(GONE->KIND >= LOCALMACRO__JOB_SKIP) == (KIND >= LOCALMACRO__JOB_SKIP)
+			)
+		)
+		{
+			*AT = GONE->NEXT;
+			free(GONE);
+			continue ;
+		}
+
+		AT = &GONE->NEXT;
+	}
+
+	*AT = TASK;
+
+	if (!G_JOB_RUNNING)
+	{
+		if (G_JOB_THREAD != NULL)
+		{
+			/* THE LAST RUN IS OVER, ONLY ITS MUTEX MAY STILL BE LET GO */
+			WaitForSingleObject(G_JOB_THREAD, INFINITE);
+			CloseHandle(G_JOB_THREAD);
+			G_JOB_THREAD = NULL;
+		}
+
+		G_JOB_RUNNING = 1;
+		G_JOB_STOPPED = 0;
+		G_JOB_FILES = 0;
+		G_JOB_STATUS = ERROR_SUCCESS;
+		G_JOB_FAILED_AT[0] = L'\0';
+		THREAD =
+			CreateThread(NULL, 0, &LOCALFUNCTION__JOB_THREAD, NULL, 0, NULL);
+		G_JOB_THREAD = THREAD;
+		LeaveCriticalSection(&G_JOB_LOCK);
+
+		if (THREAD == NULL)
+			LOCALFUNCTION__JOB_THREAD(NULL); /* NO THREAD: HERE, AND WAIT */
+
+		return ;
+	}
+
+	LeaveCriticalSection(&G_JOB_LOCK);
+}
+
+/* "STOP": THE WAITING TASKS ARE DROPPED, THE ONE RUNNING STOPS SOON */
+static void
+	LOGS_JOB_STOP(void)
+{
+	S_JOB_TASK	*TASK;
+
+	LOCALFUNCTION__JOB_INIT();
+	EnterCriticalSection(&G_JOB_LOCK);
+
+	while (G_JOB_FIRST != NULL)
+	{
+		TASK = G_JOB_FIRST;
+		G_JOB_FIRST = TASK->NEXT;
+		free(TASK);
+	}
+
+	if (G_JOB_RUNNING)
+	{
+		G_JOB_STOPPED = 1;
+		G_JOB_CANCEL = 1;
+	}
+
+	LeaveCriticalSection(&G_JOB_LOCK);
+}
+
+/*
+# THE WINDOW IS GONE (THE PIPE CLOSED): THE HELPER FINISHES THE JOB BEFORE IT
+# EXITS, SO NO FOLDER IS LEFT HALF DONE.
+*/
+static void
+	LOGS_JOB_WAIT(void)
+{
+	HANDLE	THREAD;
+
+	if (!G_JOB_READY)
+		return ;
+
+	EnterCriticalSection(&G_JOB_LOCK);
+	THREAD = NULL;
+
+	if (G_JOB_RUNNING)
+		THREAD = G_JOB_THREAD;
+
+	LeaveCriticalSection(&G_JOB_LOCK);
+
+	if (THREAD != NULL)
+		WaitForSingleObject(THREAD, INFINITE);
+}
+
+/*
+# {running, waiting, left, files, now, stopped, error, failed_at}: HOW FAR
+# THE JOB IS. files STAYS 0 WITHOUT TreeSetNamedSecurityInfoW (XP).
+*/
+static void
+	LOCALFUNCTION__JOB_JSON(S_JSON *JSON)
+{
+	S_JOB_TASK	*TASK;
+	char		TEXT[256];
+	int			LEFT;
+
+	LOCALFUNCTION__JOB_INIT();
+	EnterCriticalSection(&G_JOB_LOCK);
+	LEFT = G_JOB_BUSY;
+
+	for (TASK = G_JOB_FIRST; TASK != NULL; TASK = TASK->NEXT)
+		LEFT++;
+
+	JSON_OBJECT_BEGIN(JSON);
+	JSON_KEY(JSON, "running");
+	JSON_BOOL(JSON, G_JOB_RUNNING);
+	JSON_KEY(JSON, "waiting");
+	JSON_BOOL(JSON, G_JOB_RUNNING && G_JOB_WAITING);
+	JSON_KEY(JSON, "left");
+	JSON_INT(JSON, LEFT);
+	JSON_KEY(JSON, "files");
+	JSON_INT(JSON, G_JOB_FILES);
+	JSON_KEY(JSON, "now");
+	JSON_WSTRING(JSON, G_JOB_NOW);
+	JSON_KEY(JSON, "stopped");
+	JSON_BOOL(JSON, G_JOB_STOPPED);
+	JSON_KEY(JSON, "error");
+	TEXT[0] = '\0';
+
+	if (G_JOB_STATUS != ERROR_SUCCESS)
+		ERROR_TEXT(G_JOB_STATUS, TEXT, sizeof(TEXT));
+
+	JSON_STRING(JSON, TEXT);
+	JSON_KEY(JSON, "failed_at");
+	JSON_WSTRING(JSON, G_JOB_FAILED_AT);
+	JSON_OBJECT_END(JSON);
+	LeaveCriticalSection(&G_JOB_LOCK);
+}
+
+/*
+# A SHARED FOLDER GETS A TASK ONLY WHEN ITS ENTRY IS NOT AS ASKED (OR STILL
+# THE OLD ONE FOR EVERYONE), AND NOT WHEN IT IS IGNORED: "APPLY" WITH NOTHING
+# CHANGED DOES NOT GO THROUGH EVERY FILE AGAIN.
+*/
+static void
+	LOCALFUNCTION__LOGS_JOB_ONE(
+		const WCHAR *PATH,
+		const WCHAR *NAME,
+		void *DATA
+	)
+{
+	S_WATCH_JOB				*JOB;
+	S_IGNORES				*IGNORED;
+	PSECURITY_DESCRIPTOR	SD;
+	PACL					SACL;
+	int						OLD;
+	int						STATE;
+
+	(void)NAME;
+	JOB = (S_WATCH_JOB *)DATA;
+
+	if ((JOB->PATH != NULL) && (lstrcmpiW(PATH, JOB->PATH) != 0))
+		return ; /* ONLY THAT ONE */
+
+	IGNORED = LOCALFUNCTION__IGNORE_LOAD();
+	STATE = LOCALFUNCTION__IGNORE_TEXT(IGNORED, 'p', PATH);
+	free(IGNORED);
+
+	if (STATE)
+		return ;
+
+	SD = NULL;
+	SACL = NULL;
+	OLD = 0;
+	STATE = -1;
+
+	if (
+		GetNamedSecurityInfoW(
+			PATH,
+			SE_FILE_OBJECT,
+			SACL_SECURITY_INFORMATION,
+			NULL,
+			NULL,
+			NULL,
+			&SACL,
+			&SD
+		) == ERROR_SUCCESS
+	)
+		STATE = LOCALFUNCTION__WATCH_STATE(SACL, &OLD);
+
+	if (SD != NULL)
+		LocalFree(SD);
+
+	if ((STATE != JOB->MODE) || OLD || JOB->AGAIN)
+		LOGS_JOB_ADD(PATH, JOB->MODE);
+}
+
+/*
+# EVERY SHARED FOLDER (PATH NULL) OR ONLY THAT ONE, TO MODE 0, 1 OR 2. AGAIN:
+# ALSO THE ONES WHOSE TOP FOLDER IS ALREADY RIGHT (THE LAST RUN WAS STOPPED,
+# SO SOME FILES INSIDE MAY NOT HAVE IT).
+*/
+static void
+	LOGS_JOB_SHARES(int MODE, const WCHAR *PATH, int AGAIN)
+{
+	S_WATCH_JOB	JOB;
+
+	JOB.MODE = MODE;
+	JOB.AGAIN = AGAIN;
+	JOB.STATUS = ERROR_SUCCESS;
+	JOB.JSON = NULL;
+	JOB.PATH = PATH;
+	LOCALFUNCTION__LOGS_SHARES(&LOCALFUNCTION__LOGS_JOB_ONE, &JOB);
 }
 
 /* A FOLDER SHARED WITH USRMNGR GETS THE AUDIT ENTRY TOO, WHEN IT IS ON */
@@ -1034,7 +1995,7 @@ static void
 	PATH = ARG_WIDE(ARGS, "path");
 
 	if ((LOGS.FILES > 0) && (PATH != NULL))
-		LOGS_WATCH(PATH, LOGS.FILES);
+		LOGS_JOB_SHARES(LOGS.FILES, PATH, 0);
 
 	free(PATH);
 }
@@ -1806,7 +2767,8 @@ static DWORD
 		int LIMIT,
 		const WCHAR *NEEDLE,
 		int OPENS,
-		int *MORE
+		int *MORE,
+		const S_IGNORES *IGNORED
 	)
 {
 	WCHAR	FROM[40];
@@ -1936,7 +2898,10 @@ static DWORD
 				{
 					JSON_INIT(&JSON);
 					LOCALFUNCTION__EVT_JSON(&JSON, XML, ID, WHEN);
-					LOCALFUNCTION__ROWS_ADD(ROWS, WHEN, JSON_TEXT(&JSON));
+
+					if (!LOCALFUNCTION__IGNORE_ROW(IGNORED, JSON_TEXT(&JSON)))
+						LOCALFUNCTION__ROWS_ADD(ROWS, WHEN, JSON_TEXT(&JSON));
+
 					JSON_FREE(&JSON);
 					LOCALFUNCTION__EVT_DATA(XML, L"SubjectLogonId", VALUE, 32);
 
@@ -1993,7 +2958,8 @@ static void
 		int LIMIT,
 		const WCHAR *NEEDLE,
 		int *MORE,
-		int FIRST
+		int FIRST,
+		const S_IGNORES *IGNORED
 	)
 {
 	HANDLE		FILE;
@@ -2063,7 +3029,8 @@ static void
 			(WHEN > 0) &&
 			((BEFORE <= 0) || (WHEN < BEFORE)) &&
 			(WHEN >= SINCE) &&
-			((WIDE == NULL) || LOCALFUNCTION__LOGS_MATCH(WIDE, NEEDLE))
+			((WIDE == NULL) || LOCALFUNCTION__LOGS_MATCH(WIDE, NEEDLE)) &&
+			!LOCALFUNCTION__IGNORE_ENTRY(IGNORED, ENTRY)
 		)
 		{
 			if (ROWS->COUNT - FIRST >= LIMIT)
@@ -2130,6 +3097,7 @@ static int
 {
 	S_LOGS		LOGS;
 	S_ROWS		ROWS;
+	S_IGNORES	*IGNORED;
 	wv_value	*KINDS;
 	WCHAR		*NEEDLE;
 	WCHAR		PATH[MAX_PATH + 32];
@@ -2170,6 +3138,7 @@ static int
 			OWN = 1;
 
 	MORE = 0;
+	IGNORED = LOCALFUNCTION__IGNORE_LOAD();
 	STATUS = LOCALFUNCTION__EVT_READ(
 		&ROWS,
 		KINDS,
@@ -2178,7 +3147,8 @@ static int
 		LIMIT,
 		NEEDLE,
 		LOGS.FILES == 2,
-		&MORE
+		&MORE,
+		IGNORED
 	);
 	FILE_MORE = 0;
 
@@ -2195,7 +3165,8 @@ static int
 			LIMIT,
 			NEEDLE,
 			&FILE_MORE,
-			INDEX
+			INDEX,
+			IGNORED
 		);
 		_snwprintf(PATH, MAX_PATH + 32, L"%s\\USRMNGR.old.log", LOGS.FOLDER);
 		PATH[MAX_PATH + 31] = L'\0';
@@ -2209,7 +3180,8 @@ static int
 				LIMIT,
 				NEEDLE,
 				&FILE_MORE,
-				INDEX
+				INDEX,
+				IGNORED
 			);
 	}
 
@@ -2224,8 +3196,10 @@ static int
 	JSON_KEY(REPLY, "events");
 	JSON_ARRAY_BEGIN(REPLY);
 
+	/* AGAIN: A FILE'S COMPUTER IS ONLY KNOWN AFTER THE READING (ITS 4624) */
 	for (INDEX = 0; (INDEX < ROWS.COUNT) && (INDEX < LIMIT); INDEX++)
-		JSON_RAW(REPLY, ROWS.ITEMS[INDEX].JSON);
+		if (!LOCALFUNCTION__IGNORE_ROW(IGNORED, ROWS.ITEMS[INDEX].JSON))
+			JSON_RAW(REPLY, ROWS.ITEMS[INDEX].JSON);
 
 	JSON_ARRAY_END(REPLY);
 	JSON_KEY(REPLY, "more");
@@ -2240,6 +3214,7 @@ static int
 
 	JSON_OBJECT_END(REPLY);
 	LOCALFUNCTION__ROWS_FREE(&ROWS);
+	free(IGNORED);
 	return (0);
 }
 
@@ -2249,8 +3224,11 @@ static void
 {
 	S_LOGS		LOGS;
 	S_WATCH_JOB	JOB;
+	S_IGNORES	*IGNORED;
+	int			INDEX;
 
 	LOCALFUNCTION__LOGS_LOAD(&LOGS);
+	IGNORED = LOCALFUNCTION__IGNORE_LOAD();
 	JSON_OBJECT_BEGIN(JSON);
 	JSON_KEY(JSON, "actions");
 	JSON_BOOL(JSON, LOGS.ACTIONS);
@@ -2273,11 +3251,33 @@ static void
 	JSON_OBJECT_END(JSON);
 	JSON_KEY(JSON, "security");
 	LOCALFUNCTION__EVT_CONFIG_JSON(JSON);
+	JSON_KEY(JSON, "ignore");
+	JSON_ARRAY_BEGIN(JSON);
+
+	for (INDEX = 0; (IGNORED != NULL) && (INDEX < IGNORED->COUNT); INDEX++)
+	{
+		JSON_OBJECT_BEGIN(JSON);
+		JSON_KEY(JSON, "kind");
+		JSON_STRING(
+			JSON,
+			LOCALFUNCTION__IGNORE_NAME(IGNORED->ITEMS[INDEX].KIND)
+		);
+		JSON_KEY(JSON, "value");
+		JSON_WSTRING(JSON, IGNORED->ITEMS[INDEX].VALUE);
+		JSON_OBJECT_END(JSON);
+	}
+
+	JSON_ARRAY_END(JSON);
+	free(IGNORED);
+	JSON_KEY(JSON, "job");
+	LOCALFUNCTION__JOB_JSON(JSON);
 	JSON_KEY(JSON, "shared");
 	JSON_ARRAY_BEGIN(JSON);
 	JOB.MODE = 0;
+	JOB.AGAIN = 0;
 	JOB.STATUS = ERROR_SUCCESS;
 	JOB.JSON = JSON;
+	JOB.PATH = NULL;
 	LOCALFUNCTION__LOGS_SHARES(&LOCALFUNCTION__LOGS_LIST_ONE, &JOB);
 	JSON_ARRAY_END(JSON);
 	JSON_OBJECT_END(JSON);
@@ -2294,7 +3294,7 @@ static int
 }
 
 /*
-# {actions, folder, max_mb, files: 0|1|2, signins, accounts, shares,
+# {actions, folder, max_mb, files: 0|1|2, again, signins, accounts, shares,
 # security_mb, archive, security_folder}: ONLY WHAT IS GIVEN CHANGES.
 # ANSWERS THE NEW SETTINGS (AS logs.settings).
 */
@@ -2306,12 +3306,11 @@ static int
 		size_t ERR_SIZE
 	)
 {
-	S_LOGS		LOGS;
-	S_WATCH_JOB	JOB;
-	WCHAR		*TEXT;
-	DWORD		STATUS;
-	ULONG		ON;
-	int			ARCHIVE;
+	S_LOGS	LOGS;
+	WCHAR	*TEXT;
+	DWORD	STATUS;
+	ULONG	ON;
+	int		ARCHIVE;
 
 	LOCALFUNCTION__LOGS_LOAD(&LOGS);
 	LOGS.ACTIONS = ARG_BOOL(ARGS, "actions", LOGS.ACTIONS);
@@ -2339,19 +3338,14 @@ static int
 		if ((LOGS.FILES < 0) || (LOGS.FILES > 2))
 			LOGS.FILES = 0;
 
-		JOB.MODE = LOGS.FILES;
-		JOB.STATUS = ERROR_SUCCESS;
-		JOB.JSON = NULL;
-		LOCALFUNCTION__LOGS_SHARES(&LOCALFUNCTION__LOGS_WATCH_ONE, &JOB);
+		/* THE FOLDERS IN THE BACKGROUND: logs.settings TELLS HOW FAR */
+		LOGS_JOB_SHARES(LOGS.FILES, NULL, ARG_BOOL(ARGS, "again", 0));
 		ON = 0;
 
 		if (LOGS.FILES > 0)
 			ON = LOCALMACRO__AUDIT_SUCCESS;
 
 		STATUS = LOCALFUNCTION__AUDIT_SET(&G_AUDIT_FILES, ON);
-
-		if ((STATUS == ERROR_SUCCESS) && (JOB.STATUS != ERROR_SUCCESS))
-			STATUS = JOB.STATUS;
 	}
 
 	if ((STATUS == ERROR_SUCCESS) && ARG_HAS(ARGS, "signins"))
@@ -2451,6 +3445,98 @@ static int
 		wv_get(ARGS, "args"),
 		ARG_STRING(ARGS, "by")
 	);
+	return (0);
+}
+
+/*
+# {kind: "who" | "path" | "pc", value, remove}: ADDS TO OR TAKES OUT OF THE
+# IGNORE LIST, AND ANSWERS THE SETTINGS (AS logs.settings).
+*/
+static int
+	CMD_LOGS_IGNORE(wv_value *ARGS, S_JSON *REPLY, char *ERR, size_t ERR_SIZE)
+{
+	S_IGNORES	*LIST;
+	S_LOGS		LOGS;
+	WCHAR		*VALUE;
+	char		KIND;
+	int			REMOVE;
+	int			INDEX;
+	int			AT;
+	DWORD		STATUS;
+
+	KIND = LOCALFUNCTION__IGNORE_KIND(ARG_STRING(ARGS, "kind"));
+	VALUE = ARG_WIDE(ARGS, "value");
+	REMOVE = ARG_BOOL(ARGS, "remove", 0);
+	LIST = LOCALFUNCTION__IGNORE_LOAD();
+
+	if (
+		(KIND == 0) ||
+		(VALUE == NULL) ||
+		(VALUE[0] == L'\0') ||
+		(lstrlenW(VALUE) >= MAX_PATH) ||
+		(LIST == NULL)
+	)
+	{
+		free(VALUE);
+		free(LIST);
+		return (FAIL_TEXT(ERR, ERR_SIZE, "Pick what to ignore"));
+	}
+
+	AT = 0;
+
+	for (INDEX = 0; INDEX < LIST->COUNT; INDEX++)
+	{
+		if (
+			(LIST->ITEMS[INDEX].KIND == KIND) &&
+			(lstrcmpiW(LIST->ITEMS[INDEX].VALUE, VALUE) == 0)
+		)
+			continue ; /* TAKEN OUT, OR ADDED AGAIN BELOW */
+
+		LIST->ITEMS[AT++] = LIST->ITEMS[INDEX];
+	}
+
+	LIST->COUNT = AT;
+
+	if (!REMOVE && (LIST->COUNT < LOCALMACRO__IGNORE_MAX))
+	{
+		LIST->ITEMS[LIST->COUNT].KIND = KIND;
+		lstrcpynW(LIST->ITEMS[LIST->COUNT].VALUE, VALUE, MAX_PATH);
+		LIST->COUNT++;
+	}
+
+	STATUS = (DWORD)LOCALFUNCTION__IGNORE_SAVE(LIST);
+
+	if ((STATUS == ERROR_SUCCESS) && (KIND == 'p') && REMOVE)
+	{
+		/* IT TAKES FROM ABOVE AGAIN; A SHARED FOLDER ITSELF GETS ITS ENTRY */
+		LOGS_JOB_ADD(VALUE, LOCALMACRO__JOB_UNSKIP);
+		LOCALFUNCTION__LOGS_LOAD(&LOGS);
+
+		if (LOGS.FILES > 0)
+			LOGS_JOB_SHARES(LOGS.FILES, VALUE, 0);
+	}
+	else if ((STATUS == ERROR_SUCCESS) && (KIND == 'p'))
+		LOGS_JOB_ADD(VALUE, LOCALMACRO__JOB_SKIP);
+
+	free(VALUE);
+	free(LIST);
+
+	if (STATUS != ERROR_SUCCESS)
+		return (FAIL(ERR, ERR_SIZE, "Changing the folder's recording", STATUS));
+
+	LOCALFUNCTION__LOGS_SETTINGS_JSON(REPLY);
+	return (0);
+}
+
+/* "STOP" ON THE JOB; ANSWERS THE SETTINGS (AS logs.settings) */
+static int
+	CMD_LOGS_STOP(wv_value *ARGS, S_JSON *REPLY, char *ERR, size_t ERR_SIZE)
+{
+	(void)ARGS;
+	(void)ERR;
+	(void)ERR_SIZE;
+	LOGS_JOB_STOP();
+	LOCALFUNCTION__LOGS_SETTINGS_JSON(REPLY);
 	return (0);
 }
 

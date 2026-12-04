@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -553,7 +553,7 @@ const	lang_table = {
 		1211: "Not recorded",
 		1212: "Changed and deleted files",
 		1213: "Opened files too (many entries)",
-		1214: "Windows records who changed or deleted a file in a shared folder, and from which computer. Changing this rewrites the audit setting of every file in the shared folders, which takes a while on big folders.",
+		1214: "Windows records who changed or deleted a file in a shared folder, and from which computer. Only people are recorded: services such as SQL Server are not. Changing this rewrites the audit setting of every file in the shared folders, which takes a while on big folders.",
 		1215: "Watched now: {0}",
 		1216: "No shared folder is watched yet.",
 		1217: "Windows' Security log",
@@ -567,6 +567,30 @@ const	lang_table = {
 		1225: "Open folder",
 		1226: "Log settings changed",
 		1227: "Changing the log settings…",
+		1240: "Ignore…",
+		1241: "Ignore Log Entries",
+		1242: "Which entries should not be shown or kept from now on?",
+		1243: "This account:",
+		1244: "This folder and everything in it:",
+		1245: "This computer:",
+		1246: "USRMNGR does not show them and does not write them into its own log. For a folder, Windows stops recording it too. For an account or a computer Windows still records, because it can't be told to skip one person reliably (it never skips administrators). Services such as SQL Server are no longer recorded at all.",
+		1247: "Ignore",
+		1248: "Ignoring {0}",
+		1249: "Ignored",
+		1250: "Nothing is ignored.",
+		1251: "Stop ignoring",
+		1252: "No longer ignoring {0}",
+		1253: "Services such as SQL Server are still recorded in the shared folders. Open Log settings and press Apply: from then on only people are recorded.",
+		1254: "Account",
+		1255: "Folder",
+		1256: "Computer",
+		1257: "Applying the recording setting to the shared folders: {0} files done, {1} folder(s) left. Now: {2}. You can close USRMNGR; this goes on in the background.",
+		1258: "Waiting for another USRMNGR window to finish changing the shared folders…",
+		1259: "Stop",
+		1260: "Stopped. Some files did not get the recording setting; press Apply in Log settings to finish it.",
+		1261: "The recording setting could not be applied to {0}: {1}",
+		1262: "The recording setting is applied to the shared folders ({0} files).",
+		1263: "Big folders take a while: after Apply, the Logs page shows how far it is.",
 
 		1300: "Created the user",
 		1301: "Changed the user",
@@ -599,7 +623,8 @@ const	lang_table = {
 		1328: "Set the default printer",
 		1329: "Changed a mail account",
 		1330: "Removed a mail account",
-		1331: "Changed the log settings"
+		1331: "Changed the log settings",
+		1332: "Changed what the logs ignore"
 	}, /* en */
 	"tr": {
 		  0: "Kullanıcı Yöneticisi",
@@ -1132,7 +1157,7 @@ const	lang_table = {
 		1211: "Kaydedilmez",
 		1212: "Değişen ve silinen dosyalar",
 		1213: "Açılan dosyalar da (çok kayıt)",
-		1214: "Windows, paylaşılan bir klasörde bir dosyayı kimin değiştirdiğini ya da sildiğini ve hangi bilgisayardan yaptığını kaydeder. Bunu değiştirmek, paylaşılan klasörlerdeki her dosyanın denetim ayarını yeniden yazar; büyük klasörlerde biraz sürer.",
+		1214: "Windows, paylaşılan bir klasörde bir dosyayı kimin değiştirdiğini ya da sildiğini ve hangi bilgisayardan yaptığını kaydeder. Yalnızca kişiler kaydedilir: SQL Server gibi hizmetler kaydedilmez. Bunu değiştirmek, paylaşılan klasörlerdeki her dosyanın denetim ayarını yeniden yazar; büyük klasörlerde biraz sürer.",
 		1215: "Şu an izlenenler: {0}",
 		1216: "Henüz izlenen paylaşılan klasör yok.",
 		1217: "Windows Güvenlik günlüğü",
@@ -1146,6 +1171,30 @@ const	lang_table = {
 		1225: "Klasörü aç",
 		1226: "Kayıt ayarları değiştirildi",
 		1227: "Kayıt ayarları değiştiriliyor…",
+		1240: "Yok say…",
+		1241: "Kayıtları Yok Say",
+		1242: "Bundan sonra hangi kayıtlar gösterilmesin ve tutulmasın?",
+		1243: "Bu hesap:",
+		1244: "Bu klasör ve içindeki her şey:",
+		1245: "Bu bilgisayar:",
+		1246: "USRMNGR bunları göstermez ve kendi kaydına yazmaz. Bir klasör için Windows da kaydetmeyi bırakır. Bir hesap ya da bilgisayar için Windows kaydetmeye devam eder, çünkü ona tek bir kişiyi güvenilir biçimde atlatmak mümkün değil (yöneticileri hiç atlamaz). SQL Server gibi hizmetler artık hiç kaydedilmez.",
+		1247: "Yok say",
+		1248: "{0} yok sayılıyor",
+		1249: "Yok sayılanlar",
+		1250: "Yok sayılan bir şey yok.",
+		1251: "Yok saymayı bırak",
+		1252: "{0} artık yok sayılmıyor",
+		1253: "SQL Server gibi hizmetler paylaşılan klasörlerde hâlâ kaydediliyor. Kayıt ayarlarını açıp Uygula'ya basın: bundan sonra yalnızca kişiler kaydedilir.",
+		1254: "Hesap",
+		1255: "Klasör",
+		1256: "Bilgisayar",
+		1257: "Kayıt ayarı paylaşılan klasörlere uygulanıyor: {0} dosya bitti, {1} klasör kaldı. Şu an: {2}. USRMNGR'yi kapatabilirsiniz; bu arka planda sürer.",
+		1258: "Başka bir USRMNGR penceresinin paylaşılan klasörleri değiştirmeyi bitirmesi bekleniyor…",
+		1259: "Durdur",
+		1260: "Durduruldu. Bazı dosyalar kayıt ayarını almadı; bitirmek için Kayıt ayarlarında Uygula'ya basın.",
+		1261: "Kayıt ayarı {0} klasörüne uygulanamadı: {1}",
+		1262: "Kayıt ayarı paylaşılan klasörlere uygulandı ({0} dosya).",
+		1263: "Büyük klasörler zaman alır: Uygula'dan sonra Kayıtlar sayfası ne kadarının bittiğini gösterir.",
 
 		1300: "Kullanıcıyı oluşturdu",
 		1301: "Kullanıcıyı değiştirdi",
@@ -1178,7 +1227,8 @@ const	lang_table = {
 		1328: "Varsayılan yazıcıyı belirledi",
 		1329: "Bir e-posta hesabını değiştirdi",
 		1330: "Bir e-posta hesabını kaldırdı",
-		1331: "Kayıt ayarlarını değiştirdi"
+		1331: "Kayıt ayarlarını değiştirdi",
+		1332: "Kayıtların yok saydıklarını değiştirdi"
 	} /* tr */
 };
 
@@ -1295,6 +1345,8 @@ const	lang_messages = {
 		"Saving the Security log": "Güvenlik günlüğü kaydedilemedi",
 		"Saving the file": "Dosya kaydedilemedi",
 		"The folder is not there yet": "Klasör henüz yok",
-		"Outlook gets this account's settings from its server": "Outlook bu hesabın ayarlarını sunucusundan alır"
+		"Outlook gets this account's settings from its server": "Outlook bu hesabın ayarlarını sunucusundan alır",
+		"Pick what to ignore": "Neyin yok sayılacağını seçin",
+		"Changing the folder's recording": "Klasörün kaydı değiştirilemedi"
 	} /* tr */
 };
