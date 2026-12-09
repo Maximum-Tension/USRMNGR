@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -362,16 +362,19 @@ static void
 
 /* ************************ [v] THE IGNORE LIST [v] ************************* */
 /*
-# ACCOUNTS, FOLDERS AND COMPUTERS WHOSE ENTRIES ARE NEVER SHOWN AND NEVER
-# WRITTEN INTO USRMNGR.log. "Ignore" (REG_MULTI_SZ) IN THE LOGS KEY, ONE
-# "w:ACCOUNT", "p:FOLDER" OR "c:COMPUTER" A LINE. AN IGNORED FOLDER IS ALSO
-# CUT OFF FROM THE AUDIT ENTRY ABOVE IT, SO WINDOWS STOPS RECORDING IT.
+# ACCOUNTS, FOLDERS, COMPUTERS AND KINDS OF EVENTS WHOSE ENTRIES ARE NEVER
+# SHOWN AND NEVER WRITTEN INTO USRMNGR.log. "Ignore" (REG_MULTI_SZ) IN THE
+# LOGS KEY, ONE "w:ACCOUNT", "p:FOLDER", "c:COMPUTER" OR "e:EVENT" A LINE. AN
+# IGNORED FOLDER IS ALSO CUT OFF FROM THE AUDIT ENTRY ABOVE IT, SO WINDOWS
+# STOPS RECORDING IT. AN EVENT IS "ID", "ID:CODE" (ITS SubStatus, OR Status
+# WITHOUT ONE: WHY A SIGN-IN FAILED) AND "@COMPUTER" AT THE END FOR ONLY
+# THAT COMPUTER'S: "4625:0xc0000064@DESKTOP-E20DR3F".
 */
 #define LOCALMACRO__IGNORE_MAX 200
 
 typedef struct S_IGNORE
 {
-	char	KIND; /* 'w' AN ACCOUNT, 'p' A FOLDER, 'c' A COMPUTER */
+	char	KIND; /* 'w' AN ACCOUNT, 'p' A FOLDER, 'c' A COMPUTER, 'e' EVENT */
 	WCHAR	VALUE[MAX_PATH];
 }	S_IGNORE;
 
@@ -381,7 +384,7 @@ typedef struct S_IGNORES
 	S_IGNORE	ITEMS[LOCALMACRO__IGNORE_MAX];
 }	S_IGNORES;
 
-/* "who" -> 'w', "path" -> 'p', "pc" -> 'c'; 0 FOR ANYTHING ELSE */
+/* "who" -> 'w', "path" -> 'p', "pc" -> 'c', "event" -> 'e'; ELSE 0 */
 static char
 	LOCALFUNCTION__IGNORE_KIND(const char *NAME)
 {
@@ -397,6 +400,9 @@ static char
 	if (strcmp(NAME, "pc") == 0)
 		return ('c');
 
+	if (strcmp(NAME, "event") == 0)
+		return ('e');
+
 	return (0);
 }
 
@@ -408,6 +414,9 @@ static const char *
 
 	if (KIND == 'p')
 		return ("path");
+
+	if (KIND == 'e')
+		return ("event");
 
 	return ("pc");
 }
@@ -469,7 +478,12 @@ static S_IGNORES *
 			if (
 				(lstrlenW(AT) < 3) ||
 				(AT[1] != L':') ||
-				((AT[0] != L'w') && (AT[0] != L'p') && (AT[0] != L'c'))
+				(
+					(AT[0] != L'w') &&
+					(AT[0] != L'p') &&
+					(AT[0] != L'c') &&
+					(AT[0] != L'e')
+				)
 			)
 				continue ;
 
@@ -678,6 +692,104 @@ static int
 	);
 }
 
+/* 1 WHEN ONE OF THE COMPUTER FIELDS OF AN EVENT'S DATA IS PC */
+static int
+	LOCALFUNCTION__IGNORE_FROM(wv_value *DATA, const WCHAR *PC)
+{
+	static const char *PCS[] = { "FromName",
+								 "FromIp",
+								 "WorkstationName",
+								 "IpAddress",
+								 NULL };
+	WCHAR	*WIDE;
+	int		FOUND;
+	int		INDEX;
+
+	FOUND = 0;
+
+	for (INDEX = 0; !FOUND && (PCS[INDEX] != NULL); INDEX++)
+	{
+		if (wv_string(wv_get(DATA, PCS[INDEX])) == NULL)
+			continue ;
+
+		WIDE = UTF8_TO_WIDE(wv_string(wv_get(DATA, PCS[INDEX])));
+		FOUND = (WIDE != NULL) && (lstrcmpiW(WIDE, PC) == 0);
+		free(WIDE);
+	}
+
+	return (FOUND);
+}
+
+/*
+# A WINDOWS EVENT AGAINST THE "e:" RULES: ITS ID, ITS CODE (SubStatus, OR
+# Status WITHOUT ONE; "0x0" IS NONE) AND, WHEN THE RULE NAMES ONE, THE
+# COMPUTER. THE PAGE BUILDS THE RULE THE SAME WAY (log_event_rule).
+*/
+static int
+	LOCALFUNCTION__IGNORE_EVENT(const S_IGNORES *LIST, wv_value *ROW)
+{
+	wv_value	*DATA;
+	const char	*CODE;
+	WCHAR		ID[48];
+	WCHAR		RULE[MAX_PATH];
+	WCHAR		*PC;
+	WCHAR		*WIDE;
+	int			LENGTH;
+	int			SAME;
+	int			INDEX;
+
+	if (wv_get(ROW, "id") == NULL)
+		return (0);
+
+	_snwprintf(ID, 48, L"%d", (int)wv_number(wv_get(ROW, "id")));
+	ID[47] = L'\0';
+	LENGTH = lstrlenW(ID);
+	DATA = wv_get(ROW, "data");
+	CODE = wv_string(wv_get(DATA, "SubStatus"));
+
+	if ((CODE == NULL) || (CODE[0] == '\0') || (lstrcmpiA(CODE, "0x0") == 0))
+		CODE = wv_string(wv_get(DATA, "Status"));
+
+	if ((CODE != NULL) && (lstrcmpiA(CODE, "0x0") == 0))
+		CODE = NULL;
+
+	for (INDEX = 0; INDEX < LIST->COUNT; INDEX++)
+	{
+		if (LIST->ITEMS[INDEX].KIND != 'e')
+			continue ;
+
+		lstrcpynW(RULE, LIST->ITEMS[INDEX].VALUE, MAX_PATH);
+		PC = wcschr(RULE, L'@');
+
+		if (PC != NULL)
+			*PC++ = L'\0';
+
+		if (
+			(_wcsnicmp(RULE, ID, (size_t)LENGTH) != 0) ||
+			((RULE[LENGTH] != L'\0') && (RULE[LENGTH] != L':'))
+		)
+			continue ;
+
+		if (RULE[LENGTH] == L':')
+		{
+			if (CODE == NULL)
+				continue ;
+
+			WIDE = UTF8_TO_WIDE(CODE);
+			SAME = (WIDE != NULL) && (lstrcmpiW(WIDE, RULE + LENGTH + 1) == 0);
+			free(WIDE);
+
+			if (!SAME)
+				continue ;
+		}
+
+		if ((PC == NULL) || LOCALFUNCTION__IGNORE_FROM(DATA, PC))
+			return (1);
+	}
+
+	return (0);
+}
+
 /* A ROW OF logs.read, AS JSON TEXT: 1 = IGNORED */
 static int
 	LOCALFUNCTION__IGNORE_ROW(const S_IGNORES *LIST, const char *JSON)
@@ -699,6 +811,7 @@ static int
 	ROW = wv_parse(JSON);
 	DATA = wv_get(ROW, "data");
 	FOUND = LOCALFUNCTION__IGNORE_ENTRY(LIST, wv_get(ROW, "entry")) ||
+		LOCALFUNCTION__IGNORE_EVENT(LIST, ROW) ||
 		LOCALFUNCTION__IGNORE_ACCOUNT(
 				LIST,
 				DATA,

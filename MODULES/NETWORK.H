@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -374,8 +374,69 @@ static void
 
 /* ********************* [v] THIS PC'S CONNECTIONS [v] ********************** */
 /*
+# THE DRIVE LETTERS THAT ARE TAKEN, AS BITS (A = 1): DISKS AND DRIVES OF
+# THIS USER (GetLogicalDrives), CONNECTIONS (USES) AND THE REMEMBERED ONES
+# THAT ARE NOT CONNECTED NOW (HKCU\Network\Z): WINDOWS PUTS THOSE BACK AT
+# THE NEXT SIGN-IN, SO THEIR LETTER IS NOT FREE EITHER.
+*/
+static DWORD
+	LOCALFUNCTION__DRIVES_TAKEN(const USE_INFO_2 *USES, DWORD COUNT)
+{
+	DWORD	TAKEN;
+	DWORD	INDEX;
+	DWORD	SIZE;
+	HKEY	KEY;
+	WCHAR	NAME[16];
+	WCHAR	LETTER;
+
+	TAKEN = GetLogicalDrives();
+
+	for (INDEX = 0; INDEX < COUNT; INDEX++)
+	{
+		if (
+			(USES[INDEX].ui2_local == NULL) ||
+			(USES[INDEX].ui2_local[0] == L'\0') ||
+			(USES[INDEX].ui2_local[1] != L':')
+		)
+			continue ;
+
+		LETTER = (WCHAR)towupper(USES[INDEX].ui2_local[0]);
+
+		if ((LETTER >= L'A') && (LETTER <= L'Z'))
+			TAKEN |= 1UL << (LETTER - L'A');
+	}
+
+	if (
+		RegOpenKeyExW(
+			HKEY_CURRENT_USER, L"Network", 0, KEY_READ, &KEY
+		) != ERROR_SUCCESS
+	)
+		return (TAKEN);
+
+	for (INDEX = 0;; INDEX++)
+	{
+		SIZE = 16;
+
+		if (
+			RegEnumKeyExW(
+				KEY, INDEX, NAME, &SIZE, NULL, NULL, NULL, NULL
+			) != ERROR_SUCCESS
+		)
+			break ;
+
+		LETTER = (WCHAR)towupper(NAME[0]);
+
+		if ((SIZE == 1) && (LETTER >= L'A') && (LETTER <= L'Z'))
+			TAKEN |= 1UL << (LETTER - L'A');
+	}
+
+	RegCloseKey(KEY);
+	return (TAKEN);
+}
+
+/*
 # {"uses":[{local, remote, server, status, user}], "saved":[{target, user}],
-# "elevated"}. "elevated": THIS WINDOW RUNS AS ADMINISTRATOR, SO THESE ARE
+# "drives":["C:", ...] (TAKEN), "elevated"}. "elevated": THIS WINDOW RUNS AS ADMINISTRATOR, SO THESE ARE
 # NOT THE CONNECTIONS EXPLORER SEES.
 */
 static int
@@ -395,6 +456,8 @@ static int
 	NET_API_STATUS	STATUS;
 	WCHAR			SERVER[256];
 	WCHAR			USER[300];
+	DWORD			TAKEN;
+	char			DRIVE[4];
 
 	(void)ARGS;
 	USES = NULL;
@@ -457,6 +520,22 @@ static int
 		JSON_KEY(REPLY, "user");
 		JSON_WSTRING(REPLY, USER);
 		JSON_OBJECT_END(REPLY);
+	}
+
+	JSON_ARRAY_END(REPLY);
+	JSON_KEY(REPLY, "drives");
+	JSON_ARRAY_BEGIN(REPLY);
+	TAKEN = LOCALFUNCTION__DRIVES_TAKEN(USES, READ);
+
+	for (INDEX = 0; INDEX < 26; INDEX++)
+	{
+		if (!(TAKEN & (1UL << INDEX)))
+			continue ;
+
+		DRIVE[0] = (char)('A' + INDEX);
+		DRIVE[1] = ':';
+		DRIVE[2] = '\0';
+		JSON_STRING(REPLY, DRIVE);
 	}
 
 	JSON_ARRAY_END(REPLY);
@@ -639,6 +718,9 @@ static int
 # CONNECTS TO \\SERVER\Share AS USER (EMPTY: AS THIS WINDOWS USER). WINDOWS
 # ALLOWS ONE USER PER SERVER, SO THE OLD CONNECTIONS TO IT GO FIRST. "save":
 # THE PASSWORD IS KEPT FOR THE SERVER, SO EXPLORER AND PRINTERS USE IT TOO.
+# ONLY \\SERVER: ITS IPC$, LIKE "net use \\SERVER" (SIGNED IN, NO DRIVE).
+# THE TYPE IS USE_WILDCARD ONLY WITHOUT A DRIVE LETTER: WITH ONE, WINDOWS
+# ANSWERS 87 (ERROR_INVALID_PARAMETER), SO A DRIVE IS USE_DISKDEV.
 */
 static int
 	CMD_HERE_USES_CONNECT(
@@ -655,8 +737,10 @@ static int
 	WCHAR			*LOCAL;
 	WCHAR			*SLASH;
 	WCHAR			SERVER[256];
+	WCHAR			IPC[300];
 	NET_API_STATUS	STATUS;
 	int				RESULT;
+	int				ROOT;
 
 	REMOTE = ARG_WIDE(ARGS, "remote");
 	USER = ARG_WIDE(ARGS, "user");
@@ -669,16 +753,41 @@ static int
 		RESULT =
 			FAIL_TEXT(ERR, ERR_SIZE, "Type the address as \\\\SERVER\\Share");
 
+	ROOT = 0;
+
 	if (RESULT == 0)
 	{
 		LOCALFUNCTION__SERVER_OF(REMOTE, SERVER, 256);
+		ROOT = (wcschr(REMOTE + 2, L'\\') == NULL);
+
+		if (ROOT && (LOCAL != NULL) && (LOCAL[0] != L'\0'))
+			RESULT = FAIL_TEXT(
+				ERR,
+				ERR_SIZE,
+				"A drive letter needs a shared folder: \\\\SERVER\\Share"
+			);
+	}
+
+	if (RESULT == 0)
+	{
 		LOCALFUNCTION__SERVER_FORGET(SERVER, 0);
 		memset(&USE, 0, sizeof(USE));
 		USE.ui2_remote = REMOTE;
 		USE.ui2_asg_type = USE_WILDCARD;
 
+		if (ROOT)
+		{
+			_snwprintf(IPC, 300, L"\\\\%ls\\IPC$", SERVER);
+			IPC[299] = L'\0';
+			USE.ui2_remote = IPC;
+			USE.ui2_asg_type = USE_IPC;
+		}
+
 		if ((LOCAL != NULL) && (LOCAL[0] != L'\0'))
+		{
 			USE.ui2_local = LOCAL;
+			USE.ui2_asg_type = USE_DISKDEV;
+		}
 
 		if ((USER != NULL) && (USER[0] != L'\0'))
 		{

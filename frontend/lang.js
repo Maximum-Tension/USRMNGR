@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -64,8 +64,8 @@ const	lang_table = {
 		 38: "This WebView2 runtime is too old to tell where a dropped file is. Update Microsoft Edge WebView2, or use File… / Folder….",
 		 39: "Windows did not give the path of the dropped item. Try File… / Folder… instead.",
 		 40: "Printers",
-		 41: "Connected PCs",
-		 42: "Servers",
+		 41: "Incoming Devices",
+		 42: "Outgoing Devices",
 		 43: "Mail",
 		 44: "Logs",
 
@@ -169,6 +169,8 @@ const	lang_table = {
 		354: "Subfolders and files only",
 		355: "Subfolders only",
 		356: "Files only",
+		357: "Pick a file or folder",
+		358: "Use File… / Folder… above, or type its path. (Dropping from Explorer needs WebView2.)",
 
 		400: "Special (keep as it is)",
 		401: "Permission Entry for {0}",
@@ -263,6 +265,7 @@ const	lang_table = {
 		620: "Open developer console",
 		621: "The page's console, elements and network, like F12 in a browser.",
 		622: "Settings saved",
+		623: "WebView2 is not installed, so User Manager uses the Internet Explorer engine: these are off.",
 
 		700: "Version {0}",
 		701: "Local users, file and folder permissions, and shared folders in one window.",
@@ -573,7 +576,7 @@ const	lang_table = {
 		1243: "This account:",
 		1244: "This folder and everything in it:",
 		1245: "This computer:",
-		1246: "USRMNGR does not show them and does not write them into its own log. For a folder, Windows stops recording it too. For an account or a computer Windows still records, because it can't be told to skip one person reliably (it never skips administrators). Services such as SQL Server are no longer recorded at all.",
+		1246: "USRMNGR does not show them and does not write them into its own log. For a folder, Windows stops recording it too. For an account or a computer Windows still records, because it can't be told to skip one person reliably (it never skips administrators). An event stays in Windows' own Security log too; USRMNGR only hides it. Services such as SQL Server are no longer recorded at all.",
 		1247: "Ignore",
 		1248: "Ignoring {0}",
 		1249: "Ignored",
@@ -591,6 +594,10 @@ const	lang_table = {
 		1261: "The recording setting could not be applied to {0}: {1}",
 		1262: "The recording setting is applied to the shared folders ({0} files).",
 		1263: "Big folders take a while: after Apply, the Logs page shows how far it is.",
+		1267: "This kind of event: {0}",
+		1268: "This kind of event, only from {1}: {0}",
+		1269: "{0} (from {1})",
+		1270: "Event",
 
 		1300: "Created the user",
 		1301: "Changed the user",
@@ -668,8 +675,8 @@ const	lang_table = {
 		 38: "Bu WebView2 sürümü, bırakılan dosyanın nerede olduğunu söyleyemeyecek kadar eski. Microsoft Edge WebView2'yi güncelleyin ya da Dosya… / Klasör… düğmelerini kullanın.",
 		 39: "Windows, bırakılan öğenin yolunu vermedi. Bunun yerine Dosya… / Klasör… düğmelerini deneyin.",
 		 40: "Yazıcılar",
-		 41: "Bağlı Bilgisayarlar",
-		 42: "Sunucular",
+		 41: "Bağlanan Cihazlar",
+		 42: "Bağlanılan Cihazlar",
 		 43: "E-posta",
 		 44: "Kayıtlar",
 
@@ -773,6 +780,8 @@ const	lang_table = {
 		354: "Yalnızca alt klasörler ve dosyalar",
 		355: "Yalnızca alt klasörler",
 		356: "Yalnızca dosyalar",
+		357: "Bir dosya ya da klasör seçin",
+		358: "Yukarıdaki Dosya… / Klasör… düğmelerini kullanın ya da yolunu yazın. (Gezgin'den bırakmak için WebView2 gerekir.)",
 
 		400: "Özel (olduğu gibi kalsın)",
 		401: "{0} için İzin Girdisi",
@@ -867,6 +876,7 @@ const	lang_table = {
 		620: "Geliştirici konsolunu aç",
 		621: "Sayfanın konsolu, öğeleri ve ağı; tarayıcıdaki F12 gibi.",
 		622: "Ayarlar kaydedildi",
+		623: "WebView2 yüklü değil, bu yüzden Kullanıcı Yöneticisi Internet Explorer motorunu kullanıyor: bunlar kapalı.",
 
 		700: "Sürüm {0}",
 		701: "Yerel kullanıcılar, dosya ve klasör izinleri ve paylaşılan klasörler tek pencerede.",
@@ -1177,7 +1187,7 @@ const	lang_table = {
 		1243: "Bu hesap:",
 		1244: "Bu klasör ve içindeki her şey:",
 		1245: "Bu bilgisayar:",
-		1246: "USRMNGR bunları göstermez ve kendi kaydına yazmaz. Bir klasör için Windows da kaydetmeyi bırakır. Bir hesap ya da bilgisayar için Windows kaydetmeye devam eder, çünkü ona tek bir kişiyi güvenilir biçimde atlatmak mümkün değil (yöneticileri hiç atlamaz). SQL Server gibi hizmetler artık hiç kaydedilmez.",
+		1246: "USRMNGR bunları göstermez ve kendi kaydına yazmaz. Bir klasör için Windows da kaydetmeyi bırakır. Bir hesap ya da bilgisayar için Windows kaydetmeye devam eder, çünkü ona tek bir kişiyi güvenilir biçimde atlatmak mümkün değil (yöneticileri hiç atlamaz). Bir olay da Windows'un kendi Güvenlik kaydında kalır; USRMNGR yalnızca gizler. SQL Server gibi hizmetler artık hiç kaydedilmez.",
 		1247: "Yok say",
 		1248: "{0} yok sayılıyor",
 		1249: "Yok sayılanlar",
@@ -1195,6 +1205,10 @@ const	lang_table = {
 		1261: "Kayıt ayarı {0} klasörüne uygulanamadı: {1}",
 		1262: "Kayıt ayarı paylaşılan klasörlere uygulandı ({0} dosya).",
 		1263: "Büyük klasörler zaman alır: Uygula'dan sonra Kayıtlar sayfası ne kadarının bittiğini gösterir.",
+		1267: "Bu tür olay: {0}",
+		1268: "Bu tür olay, yalnızca {1} bilgisayarından: {0}",
+		1269: "{0} ({1} bilgisayarından)",
+		1270: "Olay",
 
 		1300: "Kullanıcıyı oluşturdu",
 		1301: "Kullanıcıyı değiştirdi",
@@ -1322,6 +1336,7 @@ const	lang_messages = {
 		"Setting the default printer": "Varsayılan yazıcı ayarlanamadı",
 		"Sharing the printer": "Yazıcı paylaşılamadı",
 		"Type the address as \\\\SERVER\\Share": "Adresi \\\\SUNUCU\\Paylaşım biçiminde yazın",
+		"A drive letter needs a shared folder: \\\\SERVER\\Share": "Sürücü harfi için paylaşılan bir klasör gerekir: \\\\SUNUCU\\Paylaşım",
 		"Type the name of the computer": "Bilgisayarın adını yazın",
 		"Close Outlook first": "Önce Outlook'u kapatın",
 		"Close Windows Live Mail first": "Önce Windows Live Mail'i kapatın",

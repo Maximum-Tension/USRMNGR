@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -57,6 +57,9 @@
  * #define WEBVIEW_OFF
  * #define WEBVIEW_WINDOW_ALPHA
  * #define WEBVIEW_WINDOW_GLASS
+ * #define WEBVIEW_WINDOW_OPAQUE
+ * #define WEBVIEW_BACKEND_ALLOW_IE
+ * #define WEBVIEW_BACKEND_IE
  * #define WEBVIEW_CGLASS_BACKDROP
  * WEBVIEW_API int					webview_init(struct webview *);
  * WEBVIEW_API int					webview_loop(struct webview *, int);
@@ -87,6 +90,8 @@
  * 	size_t
  * );
  * WEBVIEW_API int					webview_backend(struct webview *);
+ * WEBVIEW_API void					webview_set_backend_policy(int);
+ * static int						WebView2Enable(void);
  * WEBVIEW_API const char			*webview_glass_blocked(void);
  * WEBVIEW_API void					webview_set_glass_dark(int);
  * WEBVIEW_API void					webview_prefer_transparent(int);
@@ -184,7 +189,12 @@
  * #define FRONTEND_STYLE_CSS
  * #define FRONTEND_LANG_JS
  * #define FRONTEND_SCRIPT_JS
+ * #define FRONTEND_CLASSIC_CSS
  */
+/* AN OLD MAKE.bat THAT DOES NOT TURN classic.css INTO C YET: NO STYLE */
+#ifndef FRONTEND_CLASSIC_CSS
+#define FRONTEND_CLASSIC_CSS ""
+#endif /* !FRONTEND_CLASSIC_CSS */
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* **************************** [v] GLOBALS [v] ***************************** */
@@ -195,6 +205,7 @@ static int						G_SELF_ELEVATED; /*
 	STARTED "AS ADMINISTRATOR"
 */
 static int						G_ALPHA; /* THE PAGE DRAWS THE ROUND FRAME */
+static int						G_CLASSIC; /* NO WEBVIEW2: INTERNET EXPLORER */
 static int						G_UPDATED; /*
 	STARTED BY THE UPDATER, JUST NOW
 */
@@ -681,6 +692,9 @@ static void
 static int
 	LOCALFUNCTION__GLASS_ON(void)
 {
+	if (G_CLASSIC)
+		return (0);
+
 	if (!G_ALPHA)
 		return (webview_glass_blocked() == NULL);
 
@@ -688,8 +702,8 @@ static int
 }
 
 /*
-# {"worker", "error", "glass", "alpha", "popups", "drop", "me", "updated",
-# "version", "settings", "maximized"}
+# {"worker", "error", "glass", "alpha", "classic", "popups", "drop", "me",
+# "updated", "version", "settings", "maximized"}
 */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -707,6 +721,8 @@ static char *
 	JSON_BOOL(&JSON, LOCALFUNCTION__GLASS_ON());
 	JSON_KEY(&JSON, "alpha");
 	JSON_BOOL(&JSON, G_ALPHA);
+	JSON_KEY(&JSON, "classic");
+	JSON_BOOL(&JSON, G_CLASSIC);
 	JSON_KEY(&JSON, "popups");
 	JSON_BOOL(&JSON, G_ALPHA && G_POPUP_HOOKED);
 	JSON_KEY(&JSON, "drop");
@@ -1475,6 +1491,14 @@ static char *
 	CONTENTS[0] = FRONTEND_7_CSS;
 	MARKERS[1] = "/*@STYLE_CSS@*/";
 	CONTENTS[1] = FRONTEND_STYLE_CSS;
+
+	if (G_CLASSIC)
+	{
+		/* INTERNET EXPLORER: THE WINDOWS 2000 LOOK, NOT 7.css */
+		CONTENTS[0] = FRONTEND_CLASSIC_CSS;
+		CONTENTS[1] = "";
+	}
+
 	MARKERS[2] = "/*@LANG_JS@*/";
 	CONTENTS[2] = FRONTEND_LANG_JS;
 	MARKERS[3] = "/*@SCRIPT_JS@*/";
@@ -1502,6 +1526,7 @@ int
 	int		STATUS;
 	int		UPDATED;
 	int		NO_UPDATE;
+	int		FORCE_CLASSIC;
 	int		INDEX;
 	char	*ME;
 	char	*PAGE;
@@ -1517,12 +1542,15 @@ int
 
 	UPDATED = 0;
 	NO_UPDATE = 0;
+	FORCE_CLASSIC = 0;
 
 	for (INDEX = 1; (ARGV != NULL) && (INDEX < ARGC); INDEX++)
 		if (lstrcmpiW(ARGV[INDEX], UPDATER_FLAG) == 0)
 			UPDATED = 1; /* THIS EXE JUST TOOK THE OLD ONE'S PLACE */
 		else if (lstrcmpiW(ARGV[INDEX], L"-noupdate") == 0)
 			NO_UPDATE = 1;
+		else if (lstrcmpiW(ARGV[INDEX], L"-classic") == 0)
+			FORCE_CLASSIC = 1; /* THE INTERNET EXPLORER WINDOW, TO TRY IT */
 
 	if (ARGV != NULL)
 		LocalFree(ARGV);
@@ -1555,6 +1583,19 @@ int
 	else
 		WORKER_START();
 
+	/*
+	# WEBVIEW2 WHEN IT IS THERE, ON ANY WINDOWS. WITHOUT IT (NOT INSTALLED,
+	# A BROKEN LOADER) THE INTERNET EXPLORER CONTROL INSTEAD OF AN ERROR: THE
+	# LIBRARY TRANSLATES THE PAGE'S JAVASCRIPT, classic.css DRAWS IT. ASKED
+	# HERE, BEFORE THE WINDOW: IE GETS A NORMAL FRAME, NOT A TRANSPARENT ONE.
+	*/
+	G_CLASSIC = FORCE_CLASSIC || !WebView2Enable();
+
+	if (FORCE_CLASSIC)
+		webview_set_backend_policy(WEBVIEW_BACKEND_IE);
+	else
+		webview_set_backend_policy(WEBVIEW_BACKEND_ALLOW_IE);
+
 	memset(&G_WINDOW, 0, sizeof(G_WINDOW));
 	G_WINDOW.title = "User Manager";
 	G_WINDOW.width = 1100;
@@ -1578,8 +1619,15 @@ int
 #else /* !USRMNGR_DEBUG */
 	G_WINDOW.browser.devtools = WEBVIEW_OFF;
 #endif /* USRMNGR_DEBUG */
+	if (G_CLASSIC)
+	{
+		G_WINDOW.window.transparent = WEBVIEW_WINDOW_OPAQUE;
+		G_WINDOW.window.frameless = 0;
+		G_WINDOW.window.corner_radius = 0;
+	}
+
 	webview_set_glass_dark(0);
-	webview_prefer_transparent(1);
+	webview_prefer_transparent(!G_CLASSIC);
 	STATUS = webview_init(&G_WINDOW);
 
 	if (STATUS != 0)
@@ -1603,7 +1651,8 @@ int
 		return (1);
 	}
 
-	G_ALPHA = !webview_runtime_transparency_broken();
+	G_CLASSIC = !webview_backend(&G_WINDOW); /* WHAT THE LIBRARY PICKED */
+	G_ALPHA = !G_CLASSIC && !webview_runtime_transparency_broken();
 	/* THE PAGE IS NOT DRAWN YET: THE JUMP TO THE SAVED PLACE IS NOT SEEN */
 	SETTINGS_WINDOW_RESTORE(
 		G_WINDOW.priv.hwnd,
@@ -1623,7 +1672,7 @@ int
 
 	if (G_ALPHA)
 		LOCALFUNCTION__APPLY_GLASS(&G_WINDOW);
-	else
+	else if (!G_CLASSIC)
 	{
 		/* WEBVIEW2 144 AND 145 PAINT NO ALPHA: WINDOWS' GLASS, SQUARE PAGE */
 		G_WINDOW.window.transparent = WEBVIEW_WINDOW_GLASS;

@@ -1,0 +1,1070 @@
+/******************************************************************************\
+# CSS - classic                                  #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** THE INTERNET EXPLORER WINDOW: NO WEBVIEW2 ON THIS PC (main.c). IT TAKES
+** THE PLACE OF 7.css AND style.css, SO IT STANDS ON ITS OWN: THE WINDOWS
+** 2000 LOOK, COMPACT, FOR IE11 (FLEXBOX, NO gap, NO grid, NO var()). WINDOWS
+** DRAWS THE FRAME AND THE TITLE BAR, SO THE PAGE'S OWN ARE HIDDEN.
+*/
+
+[hidden]
+{
+	display: none !important;
+}
+
+html,
+body
+{
+	      font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
+	     color: #000;
+	    margin: 0;
+	    height: 100%;
+	    cursor: default;
+	  overflow: hidden;
+	background: #D4D0C8;
+}
+
+/* IE'S OWN SCROLL BARS, IN THE 3D GREY OF THE REST */
+html,
+body,
+div,
+ul,
+textarea
+{
+	      scrollbar-face-color: #D4D0C8;
+	     scrollbar-arrow-color: #000;
+	     scrollbar-track-color: #E6E3DE;
+	    scrollbar-shadow-color: #808080;
+	   scrollbar-3dlight-color: #D4D0C8;
+	 scrollbar-highlight-color: #FFF;
+	scrollbar-darkshadow-color: #404040;
+}
+
+p
+{
+	margin: 0;
+}
+
+/* THE PAGE'S FRAME: WINDOWS DRAWS IT HERE */
+.edge,
+.app_window > .title-bar
+{
+	display: none;
+}
+
+.app_window
+{
+	               top: 0;
+	              left: 0;
+	             right: 0;
+	            bottom: 0;
+	           display: -ms-flexbox;
+	           display: flex;
+	          position: absolute;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+.app_body
+{
+	              flex: 1 1 auto;
+	           display: -ms-flexbox;
+	           display: flex;
+	           padding: 6px 6px 0;
+	          -ms-flex: 1 1 auto;
+	        min-height: 0;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+/* BUTTONS: RAISED, PRESSED IN WHEN HELD */
+button
+{
+	        font: inherit;
+	       color: #000;
+	      border: 1px solid;
+	     padding: 2px 10px;
+	     outline: 0;
+	    overflow: visible;
+	  background: #D4D0C8;
+	  min-height: 23px;
+	  box-shadow: inset -1px -1px #808080, inset 1px 1px #E8E6E1;
+	border-color: #FFF #404040 #404040 #FFF;
+}
+
+button:active
+{
+	     padding: 3px 9px 1px 11px;
+	  box-shadow: inset 1px 1px #808080;
+	border-color: #404040 #FFF #FFF #404040;
+}
+
+button:disabled,
+button:disabled:active
+{
+	       color: #808080;
+	     padding: 2px 10px;
+	  box-shadow: inset -1px -1px #808080, inset 1px 1px #E8E6E1;
+	 text-shadow: 1px 1px #FFF;
+	border-color: #FFF #404040 #404040 #FFF;
+}
+
+button:focus
+{
+	outline: 1px dotted #000;
+}
+
+/* THE BUTTON ENTER PRESSES: A BLACK LINE AROUND IT */
+button.default
+{
+	  box-shadow: inset 1px 1px #FFF, inset -1px -1px #404040, inset -2px -2px #808080;
+	border-color: #000;
+}
+
+/* TEXT BOXES AND LISTS: SUNKEN, WHITE */
+input[type=text],
+input[type=password],
+input[type=number],
+input[type=search],
+textarea,
+select
+{
+	        font: inherit;
+	       color: #000;
+	      border: 1px solid;
+	     padding: 2px 3px;
+	  background: #FFF;
+	  box-shadow: inset 1px 1px #404040, inset -1px -1px #D4D0C8;
+	  box-sizing: border-box;
+	border-color: #808080 #FFF #FFF #808080;
+}
+
+input[type=text],
+input[type=password],
+input[type=number],
+input[type=search],
+select
+{
+	height: 21px;
+}
+
+select
+{
+	padding: 1px;
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled
+{
+	     color: #808080;
+	background: #D4D0C8;
+}
+
+input[type=checkbox],
+input[type=radio]
+{
+	        margin: 0 5px 0 0;
+	vertical-align: middle;
+}
+
+/* THE TABS ALONG THE TOP, AND THE PAGE UNDER THEM */
+menu[role=tablist]
+{
+	           margin: 0;
+	          display: -ms-flexbox;
+	          display: flex;
+	          padding: 0 0 0 2px;
+	          z-index: 1;
+	         position: relative;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+button[role=tab]
+{
+	       margin: 2px 0 0;
+	      padding: 1px 7px 2px;
+	   min-height: 0;
+	   box-shadow: inset -1px 0 #808080;
+	 border-color: #FFF #404040 #D4D0C8 #FFF;
+	border-bottom: 0;
+	border-radius: 2px 2px 0 0;
+}
+
+button[role=tab]:active
+{
+	     padding: 1px 7px 2px;
+	  box-shadow: inset -1px 0 #808080;
+	border-color: #FFF #404040 #D4D0C8 #FFF;
+}
+
+button[role=tab][aria-selected=true]
+{
+	  margin: 0 -2px -1px;
+	 z-index: 2;
+	 padding: 2px 9px 4px;
+	position: relative;
+}
+
+button[role=tab]:first-child[aria-selected=true]
+{
+	margin-left: -2px;
+}
+
+.tab_page
+{
+	              flex: 1 1 auto;
+	            border: 1px solid;
+	           display: -ms-flexbox;
+	           display: flex;
+	           padding: 8px;
+	          -ms-flex: 1 1 auto;
+	        min-height: 0;
+	        background: #D4D0C8;
+	        box-shadow: inset -1px -1px #808080;
+	      border-color: #FFF #404040 #404040 #FFF;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+.tab_page > * + *
+{
+	margin-top: 6px;
+}
+
+.info_bar
+{
+	           border: 1px solid #000;
+	          display: -ms-flexbox;
+	          display: flex;
+	          padding: 3px 6px;
+	       background: #FFFFE1;
+	      align-items: center;
+	      flex-shrink: 0;
+	    margin-bottom: 6px;
+	   -ms-flex-align: center;
+	-ms-flex-negative: 0;
+}
+
+.info_bar > * + *
+{
+	margin-left: 8px;
+}
+
+.info_bar #info_text,
+.running_bar p
+{
+	    flex: 1 1 auto;
+	-ms-flex: 1 1 auto;
+}
+
+.tab_page > .info_bar
+{
+	margin-bottom: 0;
+}
+
+.running_bar
+{
+	    flex-wrap: wrap;
+	-ms-flex-wrap: wrap;
+}
+
+.info_icon
+{
+	            width: 16px;
+	           height: 16px;
+	       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1L15 14H1z' fill='%23F4C430' stroke='%23B8860B'/%3E%3Crect x='7.2' y='5' width='1.6' height='5' fill='%23333'/%3E%3Crect x='7.2' y='11' width='1.6' height='1.6' fill='%23333'/%3E%3C/svg%3E") no-repeat center;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.toolbar,
+.path_bar,
+.acl_head,
+.acl_options,
+.form_row,
+.field_with_button,
+.pane_row,
+.about_buttons
+{
+	          display: -ms-flexbox;
+	          display: flex;
+	      align-items: center;
+	      flex-shrink: 0;
+	   -ms-flex-align: center;
+	-ms-flex-negative: 0;
+}
+
+.toolbar > * + *,
+.path_bar > * + *,
+.acl_head > * + *,
+.acl_options > * + *,
+.form_row > * + *,
+.field_with_button > * + *,
+.pane_row > * + *,
+.about_buttons > * + *
+{
+	margin-left: 6px;
+}
+
+.wrap_toolbar
+{
+	    flex-wrap: wrap;
+	-ms-flex-wrap: wrap;
+}
+
+.wrap_toolbar > *
+{
+	margin-bottom: 4px;
+}
+
+.spacer,
+.path_bar input,
+.form_row input[type=text],
+.field_with_button input,
+.status_text
+{
+	     flex: 1 1 auto;
+	 -ms-flex: 1 1 auto;
+	min-width: 0;
+}
+
+.pane_row
+{
+	  -ms-flex-pack: justify;
+	justify-content: space-between;
+}
+
+.hint
+{
+	            color: #404040;
+	           margin: 0;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.error_text,
+.log_warning td,
+.admin_user
+{
+	color: #C00000;
+}
+
+.admin_user
+{
+	font-weight: bold;
+}
+
+.pane_title
+{
+	margin: 0;
+}
+
+/* LISTS: A SUNKEN WHITE BOX, HEADERS LIKE BUTTONS, THE CHOSEN ROW NAVY */
+.list_box,
+.account_list,
+.groups_box,
+.code_line
+{
+	      border: 1px solid;
+	  background: #FFF;
+	  box-shadow: inset 1px 1px #404040;
+	border-color: #808080 #FFF #FFF #808080;
+}
+
+.list_box
+{
+	      flex: 1 1 auto;
+	  -ms-flex: 1 1 auto;
+	  overflow: auto;
+	min-height: 0;
+}
+
+.small_list
+{
+	    flex: 0 0 auto;
+	  height: 110px;
+	-ms-flex: 0 0 auto;
+}
+
+.list_table
+{
+	          width: 100%;
+	 border-spacing: 0;
+	border-collapse: separate;
+}
+
+.list_table th
+{
+	      border: 1px solid;
+	     padding: 2px 6px;
+	  text-align: left;
+	  background: #D4D0C8;
+	  box-shadow: inset -1px -1px #808080;
+	 font-weight: normal;
+	 white-space: nowrap;
+	border-color: #FFF #404040 #404040 #FFF;
+}
+
+.list_table td
+{
+	padding: 1px 6px;
+}
+
+.list_table tbody tr.dimmed,
+.log_source
+{
+	color: #808080;
+}
+
+.list_table tbody tr.highlighted td,
+.account_list li[aria-selected],
+.account_list li.highlighted
+{
+	     color: #FFF;
+	background: #0A246A;
+}
+
+.list_table tbody tr.highlighted .admin_user
+{
+	color: #FFF;
+}
+
+.list_table .empty_row td
+{
+	     color: #808080;
+	   padding: 12px 8px;
+	text-align: center;
+}
+
+.list_table td .account_icon,
+.list_table td .object_icon
+{
+	  margin-right: 4px;
+	vertical-align: -3px;
+}
+
+/*
+** THE LITTLE PICTURES: WINDOWS 98'S, FROM frontend/classic/ (BUILT IN HERE
+** AS data: URLS, SO NOTHING IS LOADED FROM A FILE). THE YELLOW BAR'S SIGN
+** STAYS THE SAME AS style.css.
+*/
+.account_icon,
+.object_icon
+{
+	            width: 16px;
+	           height: 16px;
+	          display: inline-block;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.icon_user
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAo0lEQVQ4T62TUQ7DIAxDw8ngZstuFk6WyYhQaMi6qutPJYRfbDdN9PBJD/UUATQAu/s7QCSemUP3d0A4XUSag1IKXqEDB4Aw50y1VideSD2gA6hqF2cbvMQ+d7AAzLY5uB1htg9ISm3eVwe4MFyY/Tsd2LduEDjordv5T4tEzKwQnibvSt+tMo8IIg5y5QDi17SybwKkFCwRzi9LPKbvfyZ2MT4Sq0cRJPfVrgAAAABJRU5ErkJgggAA") no-repeat center;
+}
+
+.icon_group
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQBAMAAADt3eJSAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAG1BMVEUAAAAAAADAwMD///8AAP+AAACAgID/AAAAAIC2iZvFAAAAAXRSTlMAQObYZgAAAAFiS0dEAxEMTPIAAAAHdElNRQfiBhoANiXlpBdAAAAAaElEQVQI1y3NwQ2AMAwDQPfHs24nSMsCpGIAJBZAqAuwASugPhgbUvAnJ1lyAMCRHhayi/zg+k0/ytSbIGUxBA1F/Ys4xq9KKkUMOUebcVSNYssU7mo4lHU+geHOUusGtPVq/ff9xvAACOUPXEMBgOAAAAAldEVYdGRhdGU6Y3JlYXRlADIwMTgtMDYtMjZUMDA6NTQ6MzctMDQ6MDCz5MrgAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDE4LTA2LTI2VDAwOjU0OjM3LTA0OjAwwrlyXAAAAABJRU5ErkJggg==") no-repeat center;
+}
+
+.icon_unknown
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAmElEQVQ4T62TUQ6AIAxD4WRwtB0NTjYzYg2wDSXoD4mxr12ZMRw+8VAfPAA7YPW9BfDEPfPR/Q5w3UspLUHOWQ43gQKIMKUUaq1KPJDuARWAmZvYcn8FIDYSbI/QxxdIjG30ofjlLSD+Tge469aFJLhbx/tPixSIiEU4OVud6VUWMewMyDoBnAHACDjnJVKRenfrZyIipbkA9M5NEQpH/pYAAAAASUVORK5CYIIA") no-repeat center;
+}
+
+.icon_folder
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQBAMAAADt3eJSAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAElBMVEUAAACAgID////AwMD//wAAAABgDKGDAAAAAXRSTlMAQObYZgAAAAFiS0dEAmYLfGQAAAAHdElNRQfiBhgXAzSeRYh6AAAAVklEQVQI12NggANGQUEIQ0hJSQAsoOzsrCgoKMDAqGJiYqSkJAoWAQJRBkEwEBEFqVVSUgwGMkxAIBCmRlQUrMvExFQUaCBIxDGUAaoNyGANBQMGDAAArusOYETVf6MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMTgtMDYtMjRUMjM6MDM6NTItMDQ6MDBvPNb7AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDE4LTA2LTI0VDIzOjAzOjUyLTA0OjAwHmFuRwAAAABJRU5ErkJggg==") no-repeat center;
+}
+
+.drop_icon
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwBAMAAAClLOS0AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAGFBMVEUAAACAgID//////wDAwMAAAACAgAB/f38jXLlkAAAAAXRSTlMAQObYZgAAAAFiS0dEAmYLfGQAAAAHdElNRQfiBhgXAzSeRYh6AAAAuUlEQVQ4y8XUQQ6CMBAFULpwL1rYo3IATHVvKKwhKkfgCJ7fzpQGMp2JG4J/yc8Lv0BIkr8n9dnT6+rkU9DiYHyuhKhzPaXgASUzcGQ5Q13MTKYZJRUhbUdEyL3bRqTaRgERHuAypXZCxTeoH08Q8Q1M9RKE7WGVZkgPq44MySSBBSea3BXcrNsHCu4ggyCqQRAWCnYWFuxBJJFJosE3yB0Ei1UEfiXcLPyuuFk/RD7GwWL3jrPJz+ILP8G0bxAKaG0AAAAldEVYdGRhdGU6Y3JlYXRlADIwMTgtMDYtMjRUMjM6MDM6NTItMDQ6MDBvPNb7AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDE4LTA2LTI0VDIzOjAzOjUyLTA0OjAwHmFuRwAAAABJRU5ErkJggg==") no-repeat center;
+}
+
+.icon_file
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZklEQVQ4T+2TSwrAIAxEJyfTm2Vys3iyFsFfWxBddGc2JgqPGZkISpG8aj87Scr43oYMUNUpI6UEd8cI2QaEEGBmDbIFEHmoz2r7zYqF6i9biTEewPmDn3JQ0rWylF8FAJbW+UWXG9PSZxF65eMBAAAAAElFTkSuQmCC") no-repeat center;
+}
+
+.icon_printer
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAQAAAC1+jfqAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QA/4ePzL8AAAAHdElNRQfiBhoAMBGSSkRzAAAAh0lEQVQoz4WRQRLEIAgEm6r8K/ws+DPzMvYgKmqqdk5qjwwonHJ8bmSHhgI6mJywSYNdO7yBN926dlh6ADgCYv7wJpgi0BlxB3wgjBWoaDeUAbutpB4ApX6YJE2BUpdKo4IJ0aZGcoMGGDYrTJWAYCBXW47ZMwTpT+3tQNEFrn/hHPDPRzf9AMjkLCg/JhRfAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDE4LTA2LTI2VDAwOjQ4OjE3LTA0OjAwKnPy0wAAACV0RVh0ZGF0ZTptb2RpZnkAMjAxOC0wNi0yNlQwMDo0ODoxNy0wNDowMFsuSm8AAAAASUVORK5CYII=") no-repeat center;
+}
+
+/* PERMISSIONS: THE ACCOUNTS ON THE LEFT, THE FOLDER'S ENTRIES ON THE RIGHT */
+.perm_layout
+{
+	      flex: 1 1 auto;
+	   display: -ms-flexbox;
+	   display: flex;
+	  -ms-flex: 1 1 auto;
+	min-height: 0;
+}
+
+.accounts_pane
+{
+	             width: 240px;
+	           display: -ms-flexbox;
+	           display: flex;
+	       flex-shrink: 0;
+	      margin-right: 10px;
+	    flex-direction: column;
+	 -ms-flex-negative: 0;
+	-ms-flex-direction: column;
+}
+
+.accounts_pane > * + *,
+.acl_view > * + *
+{
+	margin-top: 6px;
+}
+
+.accounts_pane .searchbox input
+{
+	width: 100%;
+}
+
+/* 7.css'S MAGNIFIER OVER THE SEARCH BOX: NOTHING TO DRAW IT WITH HERE */
+.searchbox button
+{
+	display: none;
+}
+
+.account_list
+{
+	      flex: 1 1 auto;
+	    margin: 0;
+	   padding: 2px;
+	  -ms-flex: 1 1 auto;
+	list-style: none;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.account_list li
+{
+	       display: -ms-flexbox;
+	       display: flex;
+	       padding: 1px 4px;
+	   white-space: nowrap;
+	   align-items: center;
+	-ms-flex-align: center;
+}
+
+.account_list li > * + *
+{
+	margin-left: 6px;
+}
+
+.account_list li .account_name
+{
+	     overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.account_list li .account_domain
+{
+	color: #808080;
+}
+
+.account_list li[aria-selected] .account_domain
+{
+	color: #C0C0C0;
+}
+
+.acl_pane,
+.acl_view
+{
+	              flex: 1 1 auto;
+	           display: -ms-flexbox;
+	           display: flex;
+	          -ms-flex: 1 1 auto;
+	         min-width: 0;
+	        min-height: 0;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+.drop_zone
+{
+	              flex: 1 1 auto;
+	             color: #404040;
+	            border: 1px dashed #808080;
+	           display: -ms-flexbox;
+	           display: flex;
+	          -ms-flex: 1 1 auto;
+	        background: #FFF;
+	       align-items: center;
+	     -ms-flex-pack: center;
+	    -ms-flex-align: center;
+	    flex-direction: column;
+	   justify-content: center;
+	-ms-flex-direction: column;
+}
+
+.drop_icon
+{
+	        width: 48px;
+	       height: 48px;
+	margin-bottom: 4px;
+}
+
+.drop_zone p
+{
+	   padding: 0 12px;
+	text-align: center;
+}
+
+.drop_title
+{
+	   margin: 0;
+	font-size: 13px;
+}
+
+.object_path
+{
+	     overflow: hidden;
+	    min-width: 0;
+	  font-weight: bold;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.access_table
+{
+	width: 100%;
+}
+
+/* THE STATUS BAR: SUNKEN FIELDS ALONG THE BOTTOM */
+.status-bar
+{
+	           margin: 0;
+	          display: -ms-flexbox;
+	          display: flex;
+	          padding: 3px 6px 4px;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.status-bar-field
+{
+	       border: 1px solid;
+	       margin: 0 2px 0 0;
+	      padding: 1px 4px;
+	     overflow: hidden;
+	  white-space: nowrap;
+	 border-color: #808080 #FFF #FFF #808080;
+	text-overflow: ellipsis;
+}
+
+/* DIALOGS: A RAISED GREY BOX WITH THE NAVY TITLE BAR OF WINDOWS 2000 */
+.modal_layer
+{
+	            top: 0;
+	           left: 0;
+	          right: 0;
+	         bottom: 0;
+	        display: -ms-flexbox;
+	        display: flex;
+	        z-index: 20;
+	       position: fixed;
+	    align-items: center;
+	  -ms-flex-pack: center;
+	 -ms-flex-align: center;
+	justify-content: center;
+}
+
+.modal_layer.measuring
+{
+	visibility: hidden;
+}
+
+.dialog_window
+{
+	      border: 1px solid;
+	     padding: 3px;
+	    position: relative;
+	   min-width: 380px;
+	   max-width: 620px;
+	  background: #D4D0C8;
+	  box-shadow: inset 1px 1px #FFF, inset -1px -1px #808080;
+	border-color: #D4D0C8 #404040 #404040 #D4D0C8;
+}
+
+.title-bar
+{
+	         color: #FFF;
+	        height: 18px;
+	       display: -ms-flexbox;
+	       display: flex;
+	       padding: 0 2px 0 4px;
+	    background: #0A246A;
+	    background: linear-gradient(to right, #0A246A, #A6CAF0);
+	   font-weight: bold;
+	   align-items: center;
+	-ms-flex-align: center;
+}
+
+.title-bar-text
+{
+	         flex: 1 1 auto;
+	     -ms-flex: 1 1 auto;
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* WINDOWS' OWN GLYPHS: THE Marlett FONT ("r" CLOSE, "0" MINIMIZE, ...) */
+.title-bar-controls button
+{
+	       font: 9px Marlett;
+	      width: 16px;
+	     height: 14px;
+	    padding: 0;
+	  min-width: 0;
+	 min-height: 0;
+	 text-align: center;
+	line-height: 10px;
+}
+
+.title-bar-controls button:active
+{
+	padding: 1px 0 0 1px;
+}
+
+.title-bar-controls button[aria-label=Close]:before
+{
+	content: "r";
+}
+
+.window-body,
+.dialog_body
+{
+	           display: -ms-flexbox;
+	           display: flex;
+	           padding: 10px 8px 8px;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+.dialog_body > * + *
+{
+	margin-top: 10px;
+}
+
+.dialog_buttons
+{
+	        display: -ms-flexbox;
+	        display: flex;
+	  -ms-flex-pack: end;
+	justify-content: flex-end;
+}
+
+.dialog_buttons > * + *
+{
+	margin-left: 6px;
+}
+
+.dialog_buttons button
+{
+	min-width: 75px;
+}
+
+.message_row
+{
+	       display: -ms-flexbox;
+	       display: flex;
+	   align-items: flex-start;
+	-ms-flex-align: start;
+}
+
+.message_row p
+{
+	     margin: 0 0 0 12px;
+	  max-width: 480px;
+	white-space: pre-wrap;
+}
+
+.message_icon
+{
+	            width: 32px;
+	           height: 32px;
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.message_icon.error
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAD1BMVEUAAACAAAD/AACAgID///8kN7BFAAAAAXRSTlMAQObYZgAAAAFiS0dEBI9o2VEAAAAHdElNRQfiBhoAKi0NCMIvAAAApElEQVQoz3WR2xHEIAhFcdLAGiuQSQFm6GDH/mtaXj5CZvmC472IAiCRcs4fWJFPRKx51gkthiadDqqTUTN5GKZpB8Udl1Zf9jQTdM7x6uZJkkreBRdXcG60NL1UChVIE52iS+AGWKICrORzuuA/eFlWU4rXUhyM4ugUHsejP59PLXzQG4RPFsG+hmIA7mkgW8zhqyQXMLl52WXVAGSx7f+gcf4DIC49kP+gREgAAAAldEVYdGRhdGU6Y3JlYXRlADIwMTgtMDYtMjZUMDA6NDI6NDUtMDQ6MDDiLn1XAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDE4LTA2LTI2VDAwOjQyOjQ1LTA0OjAwk3PF6wAAAABJRU5ErkJggg==") no-repeat center;
+}
+
+.message_icon.warning
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAFVBMVEUAAACAgAD//wDAwMAAAACAgID////uPuK0AAAAAXRSTlMAQObYZgAAAAFiS0dEBmFmuH0AAAAHdElNRQfiBhoAKi/jBqMDAAAApUlEQVQoz12PwRHDIAwE4ZECwriBCCrIUEDiyH9/6L+VcMIgyfdjZ27FhSCJz+CT8se9I1E9b6A01yDKx+kBWdAbXdJuwErQcJJEld9G0hvMu5FcQCVpAJVcYElwVMCUAGwAU4Jf4OySABSmNUf+/frqHAH5p3NkCO06Z4ARAGlQxpUhGaDwPiXJAkiSrdACy9o8yB1EC2rr1o01B0BoNvjqw4LwB7hqPlTe+r15AAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDE4LTA2LTI2VDAwOjQyOjQ3LTA0OjAwdbFsfgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAxOC0wNi0yNlQwMDo0Mjo0Ny0wNDowMATs1MIAAAAASUVORK5CYII=") no-repeat center;
+}
+
+.message_icon.info
+{
+	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAElBMVEUAAACAgIDAwMD///8AAP8AAAAnMJ9BAAAAAXRSTlMAQObYZgAAAAFiS0dEAxEMTPIAAAAHdElNRQfiBhoAKi6UAZOVAAAAtElEQVQoz52RwQ3DIAxFzSH3fKoOULVZAMoCFQOERuy/Sm0whHCsD0n8Yn99fRNJGQArnQXrvX/g7J9eyjVias9Et278/YoffoY6ID9jjPLa20ADoSvUFe923eiViOwFbGuVeKuGDwqEVIB/gL2ADeqjgQR1qsAxKCLiIxYJTmAZnZcgj94HlNCWnljSpLNmmqGpmvwVC/k8Be48lIDhEDgEDKcyDMbTiZsJ0DGDZQaEGZgKfl9+QLkGGjzRAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDE4LTA2LTI2VDAwOjQyOjQ2LTA0OjAw08ZnygAAACV0RVh0ZGF0ZTptb2RpZnkAMjAxOC0wNi0yNlQwMDo0Mjo0Ni0wNDowMKKb33YAAAAASUVORK5CYII=") no-repeat center;
+}
+
+/*
+** A FORM: LABELS ON THE LEFT, BOXES ON THE RIGHT. style.css USES A GRID,
+** WHICH IE DOES NOT HAVE: THE LABEL FLOATS, THE BOX TAKES THE REST.
+*/
+.form_grid
+{
+	overflow: hidden;
+}
+
+.form_grid > *
+{
+	 margin: 0 0 6px 36%;
+	display: block;
+}
+
+.form_grid > label
+{
+	      clear: left;
+	      float: left;
+	      width: 34%;
+	     margin: 0;
+	padding-top: 4px;
+}
+
+.form_grid input[type=text],
+.form_grid input[type=password],
+.form_grid select
+{
+	width: 64%;
+}
+
+.check_row
+{
+	       display: -ms-flexbox;
+	       display: flex;
+	    min-height: 18px;
+	   align-items: center;
+	-ms-flex-align: center;
+}
+
+.groups_box
+{
+	   padding: 2px 4px;
+	overflow-y: auto;
+	max-height: 150px;
+}
+
+.code_line
+{
+	    padding: 3px 5px;
+	font-family: Consolas, "Courier New", monospace;
+	white-space: pre;
+}
+
+.form_part
+{
+	        margin: 10px 0 4px;
+	    box-shadow: 0 1px #FFF;
+	   font-weight: bold;
+	 border-bottom: 1px solid #808080;
+	padding-bottom: 2px;
+}
+
+.form_part:first-child
+{
+	margin-top: 0;
+}
+
+.dialog_columns
+{
+	       display: -ms-flexbox;
+	       display: flex;
+	   align-items: flex-start;
+	-ms-flex-align: start;
+}
+
+.dialog_columns > div
+{
+	     flex: 1 1 0px;
+	 -ms-flex: 1 1 0px;
+	min-width: 0;
+}
+
+.dialog_columns > * + *
+{
+	margin-left: 16px;
+}
+
+.short_input
+{
+	width: 70px;
+}
+
+.choice_list,
+.ignore_list
+{
+	            margin: 6px 0;
+	           display: -ms-flexbox;
+	           display: flex;
+	    flex-direction: column;
+	-ms-flex-direction: column;
+}
+
+.choice_list > * + *
+{
+	margin-top: 2px;
+}
+
+.ignore_list > * + *
+{
+	margin-top: 4px;
+}
+
+.ignore_list span
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.choice_list .hint,
+.fix_list .hint
+{
+	margin: 0 0 4px 22px;
+}
+
+.driver_buttons
+{
+	       margin: 4px 0 8px;
+	      display: -ms-flexbox;
+	      display: flex;
+	    flex-wrap: wrap;
+	-ms-flex-wrap: wrap;
+}
+
+.driver_buttons > *
+{
+	margin: 0 6px 4px 0;
+}
+
+#logs_search
+{
+	width: 180px;
+}
+
+/* SETTINGS: GROUP BOXES */
+fieldset
+{
+	    margin: 0;
+	    border: 1px solid #808080;
+	   padding: 6px 8px 8px;
+	box-shadow: 1px 1px #FFF, inset 1px 1px #FFF;
+}
+
+legend
+{
+	  color: #000;
+	padding: 0 3px;
+}
+
+.settings_page
+{
+	   padding: 10px;
+	overflow-y: auto;
+}
+
+.settings_page > * + *
+{
+	margin-top: 10px;
+}
+
+.settings_page .field-row
+{
+	       display: -ms-flexbox;
+	       display: flex;
+	    min-height: 23px;
+	   align-items: center;
+	-ms-flex-align: center;
+}
+
+.settings_page .field-row > * + *
+{
+	margin-left: 6px;
+}
+
+.setting_hint
+{
+	margin: 0 0 6px 22px;
+}
+
+#set_check_text
+{
+	margin-left: 6px;
+}
+
+/* ABOUT */
+.about_page
+{
+	     overflow-y: auto;
+	    align-items: center;
+	  -ms-flex-pack: center;
+	 -ms-flex-align: center;
+	justify-content: center;
+}
+
+.about_box
+{
+	   padding: 16px;
+	 max-width: 460px;
+	text-align: center;
+}
+
+.about_box > * + *
+{
+	margin-top: 6px;
+}
+
+.about_icon
+{
+	          width: 96px;
+	         height: 96px;
+	         margin: 0 auto 8px;
+	     background: url("/*@ICON_PNG@*/") no-repeat center;
+	background-size: contain;
+}
+
+.about_name
+{
+	     margin: 0;
+	  font-size: 16px;
+	font-weight: normal;
+}
+
+.about_version
+{
+	color: #404040;
+}
+
+.about_buttons
+{
+	     margin-top: 14px;
+	  -ms-flex-pack: center;
+	justify-content: center;
+}

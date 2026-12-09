@@ -21,12 +21,13 @@ Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Set
   - [Permissions](#permissions)
   - [Shares](#shares)
   - [Printers](#printers)
-  - [Connected PCs](#connected-pcs)
-  - [Servers](#servers)
+  - [Incoming Devices](#incoming-devices)
+  - [Outgoing Devices](#outgoing-devices)
   - [Mail](#mail)
   - [Logs](#logs)
   - [Settings](#settings)
 - [How It Works](#how-it-works)
+  - [Without WebView2](#without-webview2)
 - [Files](#files)
 - [Licenses](#licenses)
 - [Extras](#extras)
@@ -55,7 +56,7 @@ MAKE32.bat
 
 > **The result is `bin32\USRMNGR32.exe`.** It needs the 32-bit loader in `WEBVIEW\ms.webview2\x86\WebView2Loader.dll`.
 
-The exe needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already have.
+The exe uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already have. Without it, it opens in Internet Explorer instead ([Without WebView2](#without-webview2)).
 
 ---
 
@@ -132,7 +133,7 @@ After sharing, it shows the `cmdkey` and `net use` lines for the other PC. **It 
 
 A driver for this PC comes from **Install from a folder** (the maker's `.inf`), **Search the web** (the model, this Windows and 32 or 64 bit) or **Windows' driver list** (the Add Printer wizard, with Windows Update). The other PC's driver is never copied over, because a Windows 11 driver often does not work on Windows 7.
 
-## Connected PCs
+## Incoming Devices
 
 The computers using this PC's shares now, like `net session`: the computer's name (asked from it over NetBIOS), its address and MAC address, the user it signed in as, its open files, and how long it has been connected and idle.
 
@@ -140,18 +141,20 @@ The computers using this PC's shares now, like `net session`: the computer's nam
 
 **Disconnect** drops a computer, and **Close file** closes one file it has open. Both lose unsaved changes on that computer.
 
-## Servers
+## Outgoing Devices
 
 The servers this PC is connected to, like `net use`, with the user each connection signed in as, and the passwords Windows saved for them (`cmdkey`).
 
-| Action             | Notes                                                                     |
-| ------------------ | ------------------------------------------------------------------------- |
-| Connect            | A folder as another user, an optional drive letter, remember the password |
-| Disconnect         | One connection                                                            |
-| Sign out of server | Every connection to it, and its saved password                            |
-| Forget password    | One saved password                                                        |
+| Action             | Notes                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| Connect            | A folder (or only `\\SERVER`) as another user, a drive letter, remember the password  |
+| Disconnect         | One connection                                                                        |
+| Sign out of server | Every connection to it, and its saved password                                        |
+| Forget password    | One saved password                                                                    |
 
 **Windows signs in to a server once, and uses that user for all of its folders.** Closing the Explorer window does not sign out, and Windows refuses a second user on the same server (error 1219). **Sign out of server** is the missing log off button. These run in the window itself, not in the administrator copy, because connections belong to the user who made them.
+
+> **Started with "Run as administrator", the window does not see Explorer's connections:** Windows keeps a separate list for the administrator side. Start USRMNGR normally and the list matches Explorer. Opening a folder in Explorer without a drive letter may not make a connection that `net use` shows at all.
 
 ## Mail
 
@@ -174,7 +177,7 @@ Who did what, newest first, from two places:
 
 Filter by period, by kind or by a name, file or computer. **Save as CSV** opens in Excel.
 
-**Ignore…** hides an account, a folder or a computer from then on: it is not shown and not written into USRMNGR's own log. **An ignored folder is not recorded by Windows either.** Windows can't reliably be told to skip one account (it never skips administrators), so an ignored account is only hidden. **Services such as SQL Server are never recorded in the shared folders:** the audit entry is for people only (network, local and Remote Desktop sign-ins). Log settings lists what is ignored, and **Stop ignoring** takes it back.
+**Ignore…** hides an account, a folder, a computer or **a kind of event** (for example "Sign-in failed: no such user", everywhere or only from one computer) from then on: it is not shown and not written into USRMNGR's own log. **An ignored folder is not recorded by Windows either.** Windows can't reliably be told to skip one account (it never skips administrators), so an ignored account or event is only hidden (it stays in Windows' own Security log). **Services such as SQL Server are never recorded in the shared folders:** the audit entry is for people only (network, local and Remote Desktop sign-ins). Log settings lists what is ignored, and **Stop ignoring** takes it back.
 
 **Log settings** turns Windows' auditing on or off, puts the audit entry on every shared folder (and on folders shared later with USRMNGR), sets the Security log's size, folder and what happens when it is full (overwrite, or keep it as a file), and saves a copy as `.evtx` for Event Viewer. Windows records nothing of this until it is turned on. **Opened files make many entries**, so "Changed and deleted files" is the usual choice.
 
@@ -214,6 +217,16 @@ The dialogs open as windows of their own, so they can be moved out of the main w
 
 If the UAC prompt is answered "No", the window still reads everything and shows a yellow bar; changes fail until **Run as administrator…** is clicked. Starting the exe as administrator works too, but then Windows does not allow dropping files in.
 
+## Without WebView2
+
+**USRMNGR opens without WebView2 too.** When the WebView2 runtime is not installed (or its loader is broken), the window uses the Internet Explorer control instead of showing an error, on any Windows. webview-c translates the page's JavaScript for IE on the fly, so it is the same page and the same features, drawn by `frontend/classic.css` in the compact Windows 2000 look, inside a normal Windows frame. Glass, dialogs in their own windows and dropping files from Explorer need WebView2, so they are off there.
+
+To see that window on a PC that has WebView2:
+
+```sh
+USRMNGR.exe -classic
+```
+
 ---
 
 # Files
@@ -230,11 +243,13 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 | `MODULES/POPUPS.H`         | The dialogs as windows of their own                                   |
 | `MODULES/UPDATER.H`        | The auto updater's settings (`updater.c` next to it)                  |
 | `MODULES/SETTINGS.H`       | The Settings tab, kept in the registry                                |
-| `MODULES/NETWORK.H`        | Connected PCs, servers and saved passwords                            |
+| `MODULES/NETWORK.H`        | Incoming and outgoing devices, and saved passwords                    |
 | `MODULES/PRINTERS.H`       | Printers, drivers and the fixes for older Windows                     |
 | `MODULES/MAIL.H`           | Mail accounts of Outlook, Windows Live Mail and Thunderbird           |
 | `MODULES/LOGS.H`           | USRMNGR's own log, Windows' auditing and the Security log             |
 | `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
+| `frontend/classic.css`     | The Windows 2000 look of the Internet Explorer window                 |
+| `frontend/classic/`        | Its Windows 98 icons, built into `classic.css` as data URLs           |
 | `frontend/lang.js`         | Every text of the page, in English and Turkish                        |
 | `FRONTEND.H`               | The page as C strings, made by `MAKE.bat`                             |
 | `WEBVIEW/`                 | The webview-c library, as it is used here (MIT; MemoryModule MPL 2.0) |
@@ -256,6 +271,7 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 | WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
 | 7.css (Khang Nguyen Duy)     | `frontend/7.css`                           | MIT (`frontend/7.css.LICENSE`)                       |
 | Auto updater (Teoman Deniz)  | `MODULES/updater.c`, `UPDATER.H`           | GPL-3.0, as written in its files                     |
+| Windows 98 icons             | `frontend/classic/`                        | Microsoft's, from Windows 98                         |
 
 > **`USRMNGR.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
 >

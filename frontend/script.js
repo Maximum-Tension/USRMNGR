@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -71,7 +71,7 @@ const	share_rights_names = {
 	special: 328
 };
 
-var		state = { worker: "none", error: "", glass: false, alpha: false, popups: false, drop: true, me: "" };
+var		state = { worker: "none", error: "", glass: false, alpha: false, classic: false, popups: false, drop: true, me: "" };
 var		accounts = null;
 var		selected_user = null;
 var		acl = null;
@@ -1293,6 +1293,7 @@ function
 
 var		uses = [];
 var		saved_passwords = [];
+var		drives_taken = []; /* "C:", ... (here.uses.list) */
 var		selected_use = null;
 var		selected_saved = null;
 
@@ -1308,6 +1309,7 @@ async function
 	}
 	uses = res.data.uses || [];
 	saved_passwords = res.data.saved || [];
+	drives_taken = res.data.drives || [];
 	by_id("servers_elevated").hidden = !res.data.elevated;
 	render_servers();
 }
@@ -1433,6 +1435,7 @@ async function
 	var		save;
 	var		answer;
 
+	await load_servers(); /* THE LETTERS TAKEN NOW */
 	answer = await dialog(
 		lang_text(970),
 		function(body)
@@ -1441,8 +1444,12 @@ async function
 			const	letters = [{ value: "", text: lang_text(971) }];
 			var		code;
 
+			/* ONLY FREE LETTERS: A TAKEN ONE ENDS IN "ALREADY IN USE" (85) */
 			for (code = 90; code >= 68; code--)
-				letters.push({ value: String.fromCharCode(code) + ":", text: String.fromCharCode(code) + ":" });
+			{
+				if (drives_taken.indexOf(String.fromCharCode(code) + ":") < 0)
+					letters.push({ value: String.fromCharCode(code) + ":", text: String.fromCharCode(code) + ":" });
+			}
 			body.appendChild(grid);
 			remote = field(grid, lang_text(972), text_input("dlg_server_remote", ""));
 			remote.placeholder = "\\\\SERVER\\Share";
@@ -2083,6 +2090,48 @@ function
 	return (mask);
 }
 
+/*
+** A WINDOWS EVENT AS AN "event" RULE: "ID", OR "ID:CODE" WHEN IT HAS A
+** REASON (SubStatus, OR Status WITHOUT ONE). LOGS.H MATCHES IT THE SAME WAY.
+*/
+function
+	log_event_rule(row)
+{
+	const	data = row.data || {};
+	const	usable = function(code)
+	{
+		return (code && code !== "-" && !/^0x0+$/i.test(code));
+	};
+	var		code = "";
+
+	if (row.source === "usrmngr" || !row.id)
+		return ("");
+
+	if (usable(data.SubStatus))
+		code = data.SubStatus;
+	else if (usable(data.Status))
+		code = data.Status;
+	return (String(row.id) + (code ? ":" + code : ""));
+}
+
+/* AN "event" RULE IN WORDS: WHAT KIND OF EVENT, AND FROM WHICH COMPUTER */
+function
+	log_event_rule_text(rule)
+{
+	const	parts = String(rule).match(/^(\d+)(?::([^@]*))?(?:@(.*))?$/);
+	var		text = rule;
+
+	if (!parts)
+		return (rule);
+
+	try
+	{
+		text = describe_log({ source: "windows", id: Number(parts[1]), data: { Status: parts[2] || "", SubStatus: parts[2] || "" } }).text || rule;
+	}
+	catch (error) {}
+	return (parts[3] ? lang_text(1269, text, parts[3]) : text);
+}
+
 /* WHAT A ROW CAN BE IGNORED BY: ITS ACCOUNT, FOLDER AND COMPUTER, AS STORED */
 function
 	log_ignorable(row)
@@ -2097,16 +2146,21 @@ function
 
 		return (domain && domain !== "-" ? domain + "\\" + name : name);
 	};
+	const	event = log_event_rule(row);
 	var		path = String(data.ObjectName || data.ShareLocalPath || what.path || "").replace(/^\\\?\?\\/, "");
+	var		pc;
 
 	/* A FILE: ITS FOLDER; A FOLDER: ITSELF */
 	if (row.id === 4663 && /\.[^\\.]{1,6}$/.test(path))
 		path = path.replace(/\\[^\\]*$/, "");
+	pc = row.source === "usrmngr" ? String(entry.pc || "") : String((data.FromName && data.FromName !== "-" ? data.FromName : "") || (data.WorkstationName && data.WorkstationName !== "-" ? data.WorkstationName : "") || (data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : "") || data.FromIp || "");
 	return (
 		{
 			who: row.source === "usrmngr" ? String(entry.by || "") : (join(data.SubjectDomainName, data.SubjectUserName) || join(data.TargetDomainName, data.TargetUserName)),
 			path: /^[a-z]:\\/i.test(path) ? path : "",
-			pc: row.source === "usrmngr" ? String(entry.pc || "") : String((data.FromName && data.FromName !== "-" ? data.FromName : "") || (data.WorkstationName && data.WorkstationName !== "-" ? data.WorkstationName : "") || (data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : "") || data.FromIp || "")
+			pc: pc,
+			event: event,
+			event_pc: event && pc ? event + "@" + pc : ""
 		}
 	);
 }
@@ -2591,7 +2645,7 @@ async function
 function
 	show_ignored(box, list)
 {
-	const	kinds = { who: 1254, path: 1255, pc: 1256 };
+	const	kinds = { who: 1254, path: 1255, pc: 1256, event: 1270 };
 
 	clear(box);
 	if (!list.length)
@@ -2603,7 +2657,10 @@ function
 			const	row = make("div", "pane_row");
 			const	button = make("button", "", lang_text(1251));
 
-			row.appendChild(make("span", "", lang_text(kinds[item.kind]) + ": " + item.value));
+			const	label = make("span", "", lang_text(kinds[item.kind] || 1270) + ": " + (item.kind === "event" ? log_event_rule_text(item.value) : item.value));
+
+			label.title = item.value;
+			row.appendChild(label);
 			button.type = "button";
 			button.addEventListener(
 				"click",
@@ -2643,7 +2700,8 @@ async function
 		function(body)
 		{
 			const	list = make("div", "choice_list");
-			const	first = ["who", "path", "pc"].find(
+			const	text = describe_log(row).text;
+			const	first = ["who", "path", "pc", "event"].find(
 				function(kind)
 				{
 					return (values[kind]);
@@ -2652,10 +2710,10 @@ async function
 
 			body.appendChild(make("p", "", lang_text(1242)));
 			body.appendChild(list);
-			[["who", 1243], ["path", 1244], ["pc", 1245]].forEach(
+			[["who", lang_text(1243)], ["path", lang_text(1244)], ["pc", lang_text(1245)], ["event", lang_text(1267, text)], ["event_pc", lang_text(1268, text, values.pc)]].forEach(
 				function(pair)
 				{
-					radios[pair[0]] = radio_input(list, "dlg_ignore_kind", "dlg_ignore_" + pair[0], lang_text(pair[1]), pair[0] === first);
+					radios[pair[0]] = radio_input(list, "dlg_ignore_kind", "dlg_ignore_" + pair[0], pair[1], pair[0] === first);
 					radios[pair[0]].disabled = !values[pair[0]];
 					radios[pair[0]].addEventListener(
 						"change",
@@ -2676,18 +2734,20 @@ async function
 		],
 		async function()
 		{
-			const	kind = ["who", "path", "pc"].find(
+			const	choice = ["who", "path", "pc", "event", "event_pc"].find(
 				function(item)
 				{
 					return (radios[item].checked);
 				}
 			);
+			const	kind = choice === "event_pc" ? "event" : choice;
+			const	shown = kind === "event" ? log_event_rule_text(value.value.trim()) : value.value.trim();
 			var		res;
 
 			if (!kind || !value.value.trim())
 				return (false);
 
-			res = await run("logs.ignore", { kind: kind, value: value.value.trim() }, lang_text(1248, value.value.trim()));
+			res = await run("logs.ignore", { kind: kind, value: value.value.trim() }, lang_text(1248, shown));
 			if (res.ok)
 				log_settings = res.data;
 
@@ -2769,6 +2829,9 @@ function
 	by_id("set_popups").checked = settings.popups && state.alpha;
 	by_id("set_popups").disabled = !state.alpha;
 	by_id("set_no_alpha").hidden = state.alpha;
+	/* THE INTERNET EXPLORER WINDOW SAYS WHY, NOT "THIS WEBVIEW2 RUNTIME" */
+	by_id("set_no_alpha").setAttribute("data-lang", state.classic ? "623" : "605");
+	by_id("set_no_alpha").textContent = lang_text(state.classic ? 623 : 605);
 	by_id("set_updates").checked = settings.updates;
 	by_id("set_language").value = settings.language || "";
 	by_id("set_restart").hidden = !update_answer || update_answer.result !== 1;
@@ -2979,7 +3042,7 @@ function
 				if (!popup && modal_layer.lastChild !== win)
 					return ;
 
-				if (event.key === "Escape")
+				if (event.key === "Escape" || event.key === "Esc") /* "Esc": IE */
 				{
 					event.preventDefault();
 					finish(null);
@@ -3456,6 +3519,7 @@ function
 	state.error = data.error || "";
 	state.glass = !!data.glass;
 	state.alpha = !!data.alpha;
+	state.classic = !!data.classic;
 	state.popups = !!data.popups;
 	state.updated = data.updated || null;
 	state.version = data.version || "";
@@ -3467,6 +3531,7 @@ function
 	max_button.title = data.maximized ? lang_text(10) : lang_text(8);
 	html.dataset.glass = state.glass ? "1" : "0";
 	html.dataset.alpha = state.alpha ? "1" : "0";
+	html.classList.toggle("classic", state.classic);
 	app_window.classList.toggle("glass", state.glass);
 	send_glass();
 	choose_lang();
@@ -3511,6 +3576,13 @@ function
 	drop_hint.textContent = state.drop ?
 		lang_text(311) :
 		lang_text(312);
+	/* THE INTERNET EXPLORER WINDOW: NOTHING CAN BE DROPPED ON IT */
+	if (state.classic)
+	{
+		drop_hint.textContent = lang_text(358);
+		document.querySelector(".drop_title").setAttribute("data-lang", "357");
+		document.querySelector(".drop_title").textContent = lang_text(357);
+	}
 }
 
 async function
@@ -5002,7 +5074,7 @@ function
 			if (typing)
 				return ;
 
-			if (event.key === "Delete")
+			if (event.key === "Delete" || event.key === "Del") /* "Del": IE */
 			{
 				if (tab === "tab_users")
 					delete_user();
