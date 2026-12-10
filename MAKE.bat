@@ -45,6 +45,8 @@ bin\html2c.exe frontend\7.css FRONTEND_7_CSS >> FRONTEND.H
 if errorlevel 1 exit /b 1
 bin\html2c.exe frontend\style.css FRONTEND_STYLE_CSS >> FRONTEND.H
 if errorlevel 1 exit /b 1
+bin\html2c.exe frontend\classic.css FRONTEND_CLASSIC_CSS >> FRONTEND.H
+if errorlevel 1 exit /b 1
 bin\html2c.exe frontend\lang.js FRONTEND_LANG_JS >> FRONTEND.H
 if errorlevel 1 exit /b 1
 bin\html2c.exe frontend\script.js FRONTEND_SCRIPT_JS >> FRONTEND.H

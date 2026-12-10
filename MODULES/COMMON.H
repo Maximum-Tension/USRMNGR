@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -594,16 +594,25 @@ static char *
 	return (TEXT);
 }
 
-/* 1 WHEN THIS PROCESS RUNS ELEVATED (AS ADMINISTRATOR) */
+/*
+# 1 WHEN THIS PROCESS RUNS ELEVATED (AS ADMINISTRATOR). WINDOWS BEFORE VISTA
+# HAS NO UAC AND NO TokenElevation: THERE A MEMBER OF ADMINISTRATORS ALWAYS
+# HAS ALL ITS RIGHTS.
+*/
 static int
 	PROCESS_IS_ELEVATED(void)
 {
-	HANDLE			TOKEN;
-	TOKEN_ELEVATION	ELEVATION;
-	DWORD			SIZE;
-	int				RESULT;
+	SID_IDENTIFIER_AUTHORITY	NT;
+	HANDLE						TOKEN;
+	TOKEN_ELEVATION				ELEVATION;
+	PSID						ADMINS;
+	DWORD						SIZE;
+	BOOL						MEMBER;
+	int							RESULT;
+	int							KNOWN;
 
 	RESULT = 0;
+	KNOWN = 0;
 
 	if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &TOKEN))
 	{
@@ -612,12 +621,44 @@ static int
 				TOKEN, TokenElevation, &ELEVATION, sizeof(ELEVATION), &SIZE
 			)
 		)
+		{
 			RESULT = (ELEVATION.TokenIsElevated != 0);
+			KNOWN = 1;
+		}
 
 		CloseHandle(TOKEN);
 	}
 
-	return (RESULT);
+	if (KNOWN)
+		return (RESULT);
+
+	memset(&NT, 0, sizeof(NT));
+	NT.Value[5] = 5; /* SECURITY_NT_AUTHORITY */
+	MEMBER = FALSE;
+
+	if (
+		AllocateAndInitializeSid(
+			&NT,
+			2,
+			SECURITY_BUILTIN_DOMAIN_RID,
+			DOMAIN_ALIAS_RID_ADMINS,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			&ADMINS
+		)
+	)
+	{
+		if (!CheckTokenMembership(NULL, ADMINS, &MEMBER))
+			MEMBER = FALSE;
+
+		FreeSid(ADMINS);
+	}
+
+	return (MEMBER != FALSE);
 }
 /* ****************************** [^] SIDS [^] ****************************** */
 

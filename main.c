@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -91,6 +91,7 @@
  * );
  * WEBVIEW_API int					webview_backend(struct webview *);
  * WEBVIEW_API void					webview_set_backend_policy(int);
+ * WEBVIEW_API int					webview_log_file(const char *);
  * static int						WebView2Enable(void);
  * WEBVIEW_API const char			*webview_glass_blocked(void);
  * WEBVIEW_API void					webview_set_glass_dark(int);
@@ -196,6 +197,109 @@
 #define FRONTEND_CLASSIC_CSS ""
 #endif /* !FRONTEND_CLASSIC_CSS */
 /* **************************** [^] INCLUDES [^] **************************** */
+
+/* ************************** [v] WINDOWS 2000 [v] ************************** */
+/*
+# SOME MINGW KITS' C RUNTIME (LINKED IN BY -static) CALLS EncodePointer AND
+# DecodePointer, WHICH CAME WITH XP SP2: ON WINDOWS 2000 THE EXE WOULD NOT
+# EVEN START. THESE TWO TAKE THEIR NAMES IN THIS EXE, SO THE LINKER USES
+# THEM AND NOT kernel32's. THEY CALL THE REAL ONES WHEN WINDOWS HAS THEM,
+# AND GIVE THE POINTER BACK AS IT IS WHEN NOT (BOTH THE SAME WAY, SO WHAT
+# ONE ENCODES THE OTHER STILL DECODES). A KIT THAT DOES NOT CALL THEM NEVER
+# USES THESE. 32-BIT ONLY: THERE IS NO 64-BIT WINDOWS 2000.
+*/
+#ifdef __i386__
+typedef PVOID (WINAPI *T_POINTER_CODE)(PVOID);
+
+PVOID WINAPI LOCALFUNCTION__ENCODE_POINTER(PVOID) __asm__("_EncodePointer@4");
+PVOID WINAPI LOCALFUNCTION__DECODE_POINTER(PVOID) __asm__("_DecodePointer@4");
+
+static PVOID
+	LOCALFUNCTION__POINTER_CODE(const char *NAME, PVOID POINTER)
+{
+	T_POINTER_CODE	REAL;
+
+	REAL = (T_POINTER_CODE)(void *)
+		GetProcAddress(GetModuleHandleW(L"kernel32.dll"), NAME);
+
+	if (REAL == NULL)
+		return (POINTER);
+
+	return (REAL(POINTER));
+}
+
+PVOID WINAPI
+	LOCALFUNCTION__ENCODE_POINTER(PVOID POINTER)
+{
+	return (LOCALFUNCTION__POINTER_CODE("EncodePointer", POINTER));
+}
+
+PVOID WINAPI
+	LOCALFUNCTION__DECODE_POINTER(PVOID POINTER)
+{
+	return (LOCALFUNCTION__POINTER_CODE("DecodePointer", POINTER));
+}
+
+/* WHAT A dllimport CALL READS ITS ADDRESS FROM */
+void *G__IMP_ENCODE_POINTER__ __asm__("__imp__EncodePointer@4"
+) = (void *)&LOCALFUNCTION__ENCODE_POINTER;
+void *G__IMP_DECODE_POINTER__ __asm__("__imp__DecodePointer@4"
+) = (void *)&LOCALFUNCTION__DECODE_POINTER;
+#endif /* __i386__ */
+
+/*
+# 1 ON WINDOWS 7 OR LATER: VerifyVersionInfoW, THE DOCUMENTED WAY (WHAT
+# IsWindows7OrGreater DOES), THERE SINCE WINDOWS 2000.
+*/
+static int
+	LOCALFUNCTION__WINDOWS_7_OR_LATER(void)
+{
+	OSVERSIONINFOEXW	VERSION;
+	DWORDLONG			MASK;
+
+	memset(&VERSION, 0, sizeof(VERSION));
+	VERSION.dwOSVersionInfoSize = sizeof(VERSION);
+	VERSION.dwMajorVersion = 6;
+	VERSION.dwMinorVersion = 1;
+	MASK = 0;
+	MASK = VerSetConditionMask(MASK, VER_MAJORVERSION, VER_GREATER_EQUAL);
+	MASK = VerSetConditionMask(MASK, VER_MINORVERSION, VER_GREATER_EQUAL);
+	return (
+		VerifyVersionInfoW(
+			&VERSION,
+			VER_MAJORVERSION | VER_MINORVERSION,
+			MASK
+		) != FALSE
+	);
+}
+
+/*
+# WHICH ENGINE, CHECKED IN ORDER:
+# 1. THE PLATFORM. WEBVIEW2 NEEDS WINDOWS 7 OR LATER. ON AN OLDER ONE EVEN
+#    THE CHECK WOULD LOAD WebView2Loader.dll (VISUAL C++, NEEDS XP SP2'S
+#    DecodePointer): WINDOWS 2000 STOPS WITH "ENTRY POINT NOT FOUND". SO
+#    BEFORE 7 THE LOADER IS NEVER TOUCHED.
+# 2. WEBVIEW2 ITSELF: THE LOADER ASKS THE INSTALLED RUNTIME FOR ITS VERSION.
+# 3. A SAFETY NET: WINDOWS' ERROR BOXES ARE OFF WHILE IT LOADS, SO ANYTHING
+#    ELSE THAT FAILS TO LOAD IS A QUIET "NO WEBVIEW2" AND IE OPENS.
+# 1 = INTERNET EXPLORER. FORCE: -classic ON THE COMMAND LINE.
+*/
+static int
+	LOCALFUNCTION__USE_IE(int FORCE)
+{
+	UINT	MODE;
+	int		FOUND;
+
+	if (FORCE || !LOCALFUNCTION__WINDOWS_7_OR_LATER())
+		return (1);
+
+	MODE = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+	SetErrorMode(MODE | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+	FOUND = WebView2Enable();
+	SetErrorMode(MODE);
+	return (!FOUND);
+}
+/* ************************** [^] WINDOWS 2000 [^] ************************** */
 
 /* **************************** [v] GLOBALS [v] ***************************** */
 static struct webview			G_WINDOW;
@@ -1163,6 +1267,38 @@ static void
 #define LOCALMACRO__MIN_WIDTH 800
 #define LOCALMACRO__MIN_HEIGHT 500
 
+/*
+# SetWindowSubclass AND DefSubclassProc BY THEIR NUMBERS (410, 413): THE
+# comctl32.dll OF WINDOWS 2000 HAS THEM ONLY UNDER THE NUMBERS, EVERY LATER
+# ONE UNDER BOTH. BY NAME, THE EXE WOULD NOT EVEN START THERE.
+*/
+typedef BOOL (WINAPI *T_SUBCLASS)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR);
+typedef LRESULT (WINAPI *T_DEF_SUBCLASS)(HWND, UINT, WPARAM, LPARAM);
+
+static T_DEF_SUBCLASS	G_DEF_SUBCLASS;
+
+static void
+	LOCALFUNCTION__SUBCLASS(HWND WINDOW, SUBCLASSPROC PROCEDURE)
+{
+	HMODULE		COMCTL;
+	T_SUBCLASS	SUBCLASS;
+
+	COMCTL = GetModuleHandleW(L"comctl32.dll");
+
+	if (COMCTL == NULL)
+		COMCTL = LoadLibraryW(L"comctl32.dll");
+
+	if (COMCTL == NULL)
+		return ;
+
+	SUBCLASS = (T_SUBCLASS)(void *)GetProcAddress(COMCTL, (LPCSTR)410);
+	G_DEF_SUBCLASS =
+		(T_DEF_SUBCLASS)(void *)GetProcAddress(COMCTL, (LPCSTR)413);
+
+	if ((SUBCLASS != NULL) && (G_DEF_SUBCLASS != NULL))
+		SUBCLASS(WINDOW, PROCEDURE, 1, 0);
+}
+
 static LRESULT CALLBACK
 	LOCALFUNCTION__WINDOW_HOOK(
 		HWND WINDOW,
@@ -1184,7 +1320,7 @@ static LRESULT CALLBACK
 	if (MESSAGE == WM_DESTROY)
 		SETTINGS_WINDOW_SAVE(WINDOW);
 
-	RESULT = DefSubclassProc(WINDOW, MESSAGE, WP, LP);
+	RESULT = G_DEF_SUBCLASS(WINDOW, MESSAGE, WP, LP);
 
 	if (MESSAGE == WM_ENTERSIZEMOVE)
 		DRAGGING = 1;
@@ -1473,6 +1609,48 @@ static void
 }
 
 /*
+# THE INTERNET EXPLORER CONTROL GETS THE PAGE AS A data: URL, AND webview-c
+# DECODES EVERY %XX IN IT. THE PAGE IS NOT URL-ESCAPED, SO EACH % BECOMES %25
+# HERE: THE DECODING GIVES THE PAGE BACK AS IT WAS. A NEW STRING (FREE IT),
+# NULL WHEN OUT OF MEMORY.
+*/
+static char *
+	LOCALFUNCTION__ESCAPE_PERCENT(const char *PAGE)
+{
+	const char	*AT;
+	char		*COPY;
+	char		*TO;
+	size_t		EXTRA;
+
+	EXTRA = 0;
+
+	for (AT = PAGE; *AT != '\0'; AT++)
+		if (*AT == '%')
+			EXTRA += 2;
+
+	COPY = (char *)malloc(strlen(PAGE) + EXTRA + 1);
+
+	if (COPY == NULL)
+		return (NULL);
+
+	TO = COPY;
+
+	for (AT = PAGE; *AT != '\0'; AT++)
+	{
+		*TO++ = *AT;
+
+		if (*AT == '%')
+		{
+			*TO++ = '2';
+			*TO++ = '5';
+		}
+	}
+
+	*TO = '\0';
+	return (COPY);
+}
+
+/*
 # index.html WITH 7.css, style.css, lang.js, script.js AND THE APP'S PICTURE
 # PUT IN ITS MARKERS
 */
@@ -1527,9 +1705,11 @@ int
 	int		UPDATED;
 	int		NO_UPDATE;
 	int		FORCE_CLASSIC;
+	int		DEBUG_MODE;
 	int		INDEX;
 	char	*ME;
 	char	*PAGE;
+	char	*ESCAPED;
 
 	ARGV = CommandLineToArgvW(GetCommandLineW(), &ARGC);
 
@@ -1543,6 +1723,7 @@ int
 	UPDATED = 0;
 	NO_UPDATE = 0;
 	FORCE_CLASSIC = 0;
+	DEBUG_MODE = 0;
 
 	for (INDEX = 1; (ARGV != NULL) && (INDEX < ARGC); INDEX++)
 		if (lstrcmpiW(ARGV[INDEX], UPDATER_FLAG) == 0)
@@ -1551,6 +1732,16 @@ int
 			NO_UPDATE = 1;
 		else if (lstrcmpiW(ARGV[INDEX], L"-classic") == 0)
 			FORCE_CLASSIC = 1; /* THE INTERNET EXPLORER WINDOW, TO TRY IT */
+		else if (lstrcmpiW(ARGV[INDEX], L"-debug") == 0)
+			DEBUG_MODE = 1;
+
+	/*
+	# -debug: THE WEB LIBRARY'S LOG IN USRMNGR_LOG.txt NEXT TO THE EXE (WHICH
+	# ENGINE, WHAT IT TRANSLATED FOR IE, WHAT FAILED) AND F12 IN THE WINDOW
+	# (IN IE, webview-c'S OWN CONSOLE). FOR FINDING A PROBLEM, NO REBUILD.
+	*/
+	if (DEBUG_MODE)
+		webview_log_file("USRMNGR_LOG.txt");
 
 	if (ARGV != NULL)
 		LocalFree(ARGV);
@@ -1584,14 +1775,16 @@ int
 		WORKER_START();
 
 	/*
-	# WEBVIEW2 WHEN IT IS THERE, ON ANY WINDOWS. WITHOUT IT (NOT INSTALLED,
-	# A BROKEN LOADER) THE INTERNET EXPLORER CONTROL INSTEAD OF AN ERROR: THE
-	# LIBRARY TRANSLATES THE PAGE'S JAVASCRIPT, classic.css DRAWS IT. ASKED
-	# HERE, BEFORE THE WINDOW: IE GETS A NORMAL FRAME, NOT A TRANSPARENT ONE.
+	# WEBVIEW2 WHEN IT IS THERE (LOCALFUNCTION__USE_IE). WITHOUT IT (BEFORE
+	# WINDOWS 7, NOT INSTALLED, A BROKEN LOADER) THE INTERNET EXPLORER CONTROL
+	# INSTEAD OF AN ERROR: THE LIBRARY TRANSLATES THE PAGE'S JAVASCRIPT,
+	# classic.css DRAWS IT. ASKED HERE, BEFORE THE WINDOW: IE GETS A NORMAL
+	# FRAME, NOT A TRANSPARENT ONE.
 	*/
-	G_CLASSIC = FORCE_CLASSIC || !WebView2Enable();
+	/* DECIDED HERE ONCE: THE LIBRARY IS TOLD, SO IT DOES NOT PROBE AGAIN */
+	G_CLASSIC = LOCALFUNCTION__USE_IE(FORCE_CLASSIC);
 
-	if (FORCE_CLASSIC)
+	if (G_CLASSIC)
 		webview_set_backend_policy(WEBVIEW_BACKEND_IE);
 	else
 		webview_set_backend_policy(WEBVIEW_BACKEND_ALLOW_IE);
@@ -1619,6 +1812,9 @@ int
 #else /* !USRMNGR_DEBUG */
 	G_WINDOW.browser.devtools = WEBVIEW_OFF;
 #endif /* USRMNGR_DEBUG */
+	if (DEBUG_MODE)
+		G_WINDOW.browser.devtools = WEBVIEW_ON;
+
 	if (G_CLASSIC)
 	{
 		G_WINDOW.window.transparent = WEBVIEW_WINDOW_OPAQUE;
@@ -1667,7 +1863,7 @@ int
 			96
 		)
 	);
-	SetWindowSubclass(G_WINDOW.priv.hwnd, &LOCALFUNCTION__WINDOW_HOOK, 1, 0);
+	LOCALFUNCTION__SUBCLASS(G_WINDOW.priv.hwnd, &LOCALFUNCTION__WINDOW_HOOK);
 	LOCALFUNCTION__TO_FRONT(G_WINDOW.priv.hwnd);
 
 	if (G_ALPHA)
@@ -1707,6 +1903,14 @@ int
 		NULL
 	);
 	PAGE = LOCALFUNCTION__BUILD_PAGE();
+
+	if (G_CLASSIC && (PAGE != NULL))
+	{
+		ESCAPED = LOCALFUNCTION__ESCAPE_PERCENT(PAGE);
+		free(PAGE);
+		PAGE = ESCAPED;
+	}
+
 	webview_set_html(&G_WINDOW, TEXT_OR(PAGE, "<p>Out of memory</p>"));
 	free(PAGE);
 

@@ -221,10 +221,18 @@ If the UAC prompt is answered "No", the window still reads everything and shows 
 
 **USRMNGR opens without WebView2 too.** When the WebView2 runtime is not installed (or its loader is broken), the window uses the Internet Explorer control instead of showing an error, on any Windows. webview-c translates the page's JavaScript for IE on the fly, so it is the same page and the same features, drawn by `frontend/classic.css` in the compact Windows 2000 look, inside a normal Windows frame. Glass, dialogs in their own windows and dropping files from Explorer need WebView2, so they are off there.
 
+IE 10 and 11 lay the page out like WebView2. **IE 9 and older (Windows XP, Windows 2000, a Windows 7 that never got IE 10) have no flexbox:** there the parts stand under each other and the window scrolls. IE 6 and 7 also show no icons, as they can not read the pictures built into the page.
+
 To see that window on a PC that has WebView2:
 
 ```sh
 USRMNGR.exe -classic
+```
+
+For a problem in either window, `-debug` writes the web library's log to `USRMNGR_LOG.txt` next to the exe and turns on F12 (in the Internet Explorer window, webview-c's own console):
+
+```sh
+USRMNGR.exe -classic -debug
 ```
 
 ---

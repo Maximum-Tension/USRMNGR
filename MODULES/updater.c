@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - GPL-3.0   :: Update - 2026/11/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - GPL-3.0   :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -783,11 +783,66 @@ static int
 /* .,,,,. #==========================================================# .,,,,. */
 /*  \\//  |                          FILES                           |  \\//  */
 /*   \/   #==========================================================#   \/   */
+/*
+# bcrypt.dll CAME WITH VISTA. LOADED AT RUN TIME, SO AN EXE WITH THE UPDATER
+# STILL STARTS ON XP AND 2000: THERE THE HASH FAILS, WHICH MEANS NO UPDATE
+# (THEIR WINHTTP CAN NOT REACH GITHUB ANYWAY: NO TLS 1.2).
+*/
+typedef LONG (WINAPI *T_BCRYPT_OPEN)(BCRYPT_ALG_HANDLE *, LPCWSTR, LPCWSTR,
+	ULONG);
+typedef LONG (WINAPI *T_BCRYPT_CLOSE)(BCRYPT_ALG_HANDLE, ULONG);
+typedef LONG (WINAPI *T_BCRYPT_CREATE)(BCRYPT_ALG_HANDLE, BCRYPT_HASH_HANDLE *,
+	PUCHAR, ULONG, PUCHAR, ULONG, ULONG);
+typedef LONG (WINAPI *T_BCRYPT_DATA)(BCRYPT_HASH_HANDLE, PUCHAR, ULONG, ULONG);
+typedef LONG (WINAPI *T_BCRYPT_FINISH)(BCRYPT_HASH_HANDLE, PUCHAR, ULONG,
+	ULONG);
+typedef LONG (WINAPI *T_BCRYPT_DESTROY)(BCRYPT_HASH_HANDLE);
+
+typedef struct S_BCRYPT
+{
+	T_BCRYPT_OPEN		OPEN;
+	T_BCRYPT_CLOSE		CLOSE;
+	T_BCRYPT_CREATE		CREATE;
+	T_BCRYPT_DATA		DATA;
+	T_BCRYPT_FINISH		FINISH;
+	T_BCRYPT_DESTROY	DESTROY;
+}	S_BCRYPT;
+
+/* 1 = ALL SIX ARE THERE */
+static int
+	BCRYPT_LOAD(S_BCRYPT *API)
+{
+	HMODULE	DLL;
+
+	memset(API, 0, sizeof(*API));
+	DLL = LoadLibraryW(L"bcrypt.dll");
+
+	if (DLL == NULL)
+		return (0);
+
+	API->OPEN = (T_BCRYPT_OPEN)(void *)GetProcAddress(DLL,
+		"BCryptOpenAlgorithmProvider");
+	API->CLOSE = (T_BCRYPT_CLOSE)(void *)GetProcAddress(DLL,
+		"BCryptCloseAlgorithmProvider");
+	API->CREATE = (T_BCRYPT_CREATE)(void *)GetProcAddress(DLL,
+		"BCryptCreateHash");
+	API->DATA = (T_BCRYPT_DATA)(void *)GetProcAddress(DLL, "BCryptHashData");
+	API->FINISH = (T_BCRYPT_FINISH)(void *)GetProcAddress(DLL,
+		"BCryptFinishHash");
+	API->DESTROY = (T_BCRYPT_DESTROY)(void *)GetProcAddress(DLL,
+		"BCryptDestroyHash");
+	return (
+		API->OPEN && API->CLOSE && API->CREATE &&
+		API->DATA && API->FINISH && API->DESTROY
+	);
+}
+
 /* SHA-256 OF A FILE AS 64 LOWER CASE HEX LETTERS */
 static int
 	FILE_SHA256(const WCHAR *PATH, char *OUTPUT)
 {
 	static const char	HEX[] = "0123456789abcdef";
+	S_BCRYPT			API;
 	BCRYPT_ALG_HANDLE	ALG;
 	HANDLE				FILE_HANDLE;
 	uint8_t				DIGEST[32];
@@ -813,12 +868,13 @@ static int
 
 	if (
 		PIECE &&
-		BCryptOpenAlgorithmProvider(&ALG, BCRYPT_SHA256_ALGORITHM, NULL, 0) == 0
+		BCRYPT_LOAD(&API) &&
+		API.OPEN(&ALG, BCRYPT_SHA256_ALGORITHM, NULL, 0) == 0
 	)
 	{
 		BCRYPT_HASH_HANDLE	HASH;
 
-		if (BCryptCreateHash(ALG, &HASH, NULL, 0, NULL, 0, 0) == 0)
+		if (API.CREATE(ALG, &HASH, NULL, 0, NULL, 0, 0) == 0)
 		{
 			DWORD	GOT;
 
@@ -829,13 +885,13 @@ static int
 				ReadFile(FILE_HANDLE, PIECE, 1 << 16, &GOT, NULL) &&
 				GOT
 			)
-				OK = (BCryptHashData(HASH, PIECE, GOT, 0) == 0);
+				OK = (API.DATA(HASH, PIECE, GOT, 0) == 0);
 
-			OK = OK && BCryptFinishHash(HASH, DIGEST, sizeof(DIGEST), 0) == 0;
-			BCryptDestroyHash(HASH);
+			OK = OK && API.FINISH(HASH, DIGEST, sizeof(DIGEST), 0) == 0;
+			API.DESTROY(HASH);
 		}
 
-		BCryptCloseAlgorithmProvider(ALG, 0);
+		API.CLOSE(ALG, 0);
 	}
 
 	free(PIECE);

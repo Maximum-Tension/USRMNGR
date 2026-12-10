@@ -1080,6 +1080,42 @@ badalloc:
 		if (!isDataURL)
 			return (0);
 
+		{
+			/* about:blank arrives on its own time. A page written before it is
+		   there is lost when it lands (an empty <body>): so wait for it,
+		   still answering the window's messages, at most 10 seconds. A
+		   WM_QUIT met here is put back for the real message loop. */
+			READYSTATE	state = READYSTATE_UNINITIALIZED;
+			DWORD		started = GetTickCount();
+			MSG			msg;
+			int			quit = 0;
+
+			while (
+				!quit &&
+				(webBrowser2->lpVtbl->get_ReadyState(webBrowser2, &state) ==
+				 S_OK) &&
+				(state != READYSTATE_COMPLETE) &&
+				(GetTickCount() - started < 10000)
+			)
+			{
+				while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+				{
+					if (msg.message == WM_QUIT)
+					{
+						PostQuitMessage((int)msg.wParam);
+						quit = 1;
+						break ;
+					}
+
+					TranslateMessage(&msg);
+					DispatchMessage(&msg);
+				}
+
+				if (!quit)
+					Sleep(10);
+			}
+		}
+
 		char	*url = (char *)calloc(1, strlen(webview_url) + 1);
 		char	*q = url;
 

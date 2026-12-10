@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -16,7 +16,12 @@
 ** THE INTERNET EXPLORER WINDOW: NO WEBVIEW2 ON THIS PC (main.c). IT TAKES
 ** THE PLACE OF 7.css AND style.css, SO IT STANDS ON ITS OWN: THE WINDOWS
 ** 2000 LOOK, COMPACT, FOR IE11 (FLEXBOX, NO gap, NO grid, NO var()). WINDOWS
-** DRAWS THE FRAME AND THE TITLE BAR, SO THE PAGE'S OWN ARE HIDDEN.
+** DRAWS THE FRAME AND THE TITLE BAR, SO THE PAGE'S OWN ARE HIDDEN. IE 9 AND
+** OLDER GET PLAIN BLOCKS INSTEAD (no_flex, AT THE END).
+**
+** OLD IE DROPS A WHOLE RULE FOR ONE SELECTOR IT DOES NOT KNOW (IE 6: ">",
+** "+", [attribute], :first-child), SO WHAT IT MUST SEE STANDS IN A RULE OF
+** ITS OWN, BY CLASS OR id.
 */
 
 [hidden]
@@ -24,16 +29,44 @@
 	display: none !important;
 }
 
+/* IE 6, 7 AND 8 (script.js set_hidden()) */
+.is_hidden
+{
+	display: none !important;
+}
+
+/* IE 8 AND OLDER: THE NEW ELEMENTS ARE INLINE UNTIL TOLD (index.html) */
+article,
+aside,
+section
+{
+	display: block;
+}
+
 html,
 body
 {
-	      font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
-	     color: #000;
-	    margin: 0;
-	    height: 100%;
-	    cursor: default;
-	  overflow: hidden;
-	background: #D4D0C8;
+	           font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
+	          color: #000;
+	         margin: 0;
+	         height: 100%;
+	         cursor: default;
+	       overflow: hidden;
+	     background: #D4D0C8;
+	    user-select: none;
+	-ms-user-select: none;
+}
+
+/*
+** NOTHING CAN BE SELECTED BUT WHAT CAN BE TYPED IN, AND THE COMMAND LINES TO
+** COPY (AS style.css). IE 9 AND OLDER: script.js STOPS selectstart THERE.
+*/
+input,
+textarea,
+.code_line
+{
+	    user-select: text;
+	-ms-user-select: text;
 }
 
 /* IE'S OWN SCROLL BARS, IN THE 3D GREY OF THE REST */
@@ -58,8 +91,12 @@ p
 }
 
 /* THE PAGE'S FRAME: WINDOWS DRAWS IT HERE */
-.edge,
-.app_window > .title-bar
+.edge
+{
+	display: none;
+}
+
+#title_bar
 {
 	display: none;
 }
@@ -79,14 +116,26 @@ p
 
 .app_body
 {
-	              flex: 1 1 auto;
+	              flex: 1 1 0px;
 	           display: -ms-flexbox;
 	           display: flex;
 	           padding: 6px 6px 0;
-	          -ms-flex: 1 1 auto;
+	          -ms-flex: 1 1 0px;
 	        min-height: 0;
 	    flex-direction: column;
 	-ms-flex-direction: column;
+}
+
+/*
+** THE CONTROLS' FONT, WRITTEN OUT: IE 7 AND OLDER DO NOT KNOW font: inherit,
+** WHICH THE RULES BELOW USE
+*/
+button,
+input,
+select,
+textarea
+{
+	font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
 }
 
 /* BUTTONS: RAISED, PRESSED IN WHEN HELD */
@@ -181,7 +230,7 @@ input[type=radio]
 }
 
 /* THE TABS ALONG THE TOP, AND THE PAGE UNDER THEM */
-menu[role=tablist]
+#tabs
 {
 	           margin: 0;
 	          display: -ms-flexbox;
@@ -193,7 +242,7 @@ menu[role=tablist]
 	-ms-flex-negative: 0;
 }
 
-button[role=tab]
+#tabs button
 {
 	       margin: 2px 0 0;
 	      padding: 1px 7px 2px;
@@ -204,14 +253,15 @@ button[role=tab]
 	border-radius: 2px 2px 0 0;
 }
 
-button[role=tab]:active
+#tabs button:active
 {
 	     padding: 1px 7px 2px;
 	  box-shadow: inset -1px 0 #808080;
 	border-color: #FFF #404040 #D4D0C8 #FFF;
 }
 
-button[role=tab][aria-selected=true]
+/* tab_on: THE CHOSEN TAB, BY CLASS AS IE 6 HAS NO [aria-selected] */
+#tabs button.tab_on
 {
 	  margin: 0 -2px -1px;
 	 z-index: 2;
@@ -219,19 +269,19 @@ button[role=tab][aria-selected=true]
 	position: relative;
 }
 
-button[role=tab]:first-child[aria-selected=true]
+#tabs button.tab_on:first-child
 {
 	margin-left: -2px;
 }
 
 .tab_page
 {
-	              flex: 1 1 auto;
+	              flex: 1 1 0px;
 	            border: 1px solid;
 	           display: -ms-flexbox;
 	           display: flex;
 	           padding: 8px;
-	          -ms-flex: 1 1 auto;
+	          -ms-flex: 1 1 0px;
 	        min-height: 0;
 	        background: #D4D0C8;
 	        box-shadow: inset -1px -1px #808080;
@@ -387,8 +437,8 @@ button[role=tab]:first-child[aria-selected=true]
 
 .list_box
 {
-	      flex: 1 1 auto;
-	  -ms-flex: 1 1 auto;
+	      flex: 1 1 0px;
+	  -ms-flex: 1 1 0px;
 	  overflow: auto;
 	min-height: 0;
 }
@@ -430,8 +480,9 @@ button[role=tab]:first-child[aria-selected=true]
 	color: #808080;
 }
 
+/* picked: THE CHOSEN ACCOUNT, BY CLASS AS IE 6 HAS NO [aria-selected] */
 .list_table tbody tr.highlighted td,
-.account_list li[aria-selected],
+.account_list li.picked,
 .account_list li.highlighted
 {
 	     color: #FFF;
@@ -507,13 +558,33 @@ button[role=tab]:first-child[aria-selected=true]
 	background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAQAAAC1+jfqAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QA/4ePzL8AAAAHdElNRQfiBhoAMBGSSkRzAAAAh0lEQVQoz4WRQRLEIAgEm6r8K/ws+DPzMvYgKmqqdk5qjwwonHJ8bmSHhgI6mJywSYNdO7yBN926dlh6ADgCYv7wJpgi0BlxB3wgjBWoaDeUAbutpB4ApX6YJE2BUpdKo4IJ0aZGcoMGGDYrTJWAYCBXW47ZMwTpT+3tQNEFrn/hHPDPRzf9AMjkLCg/JhRfAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDE4LTA2LTI2VDAwOjQ4OjE3LTA0OjAwKnPy0wAAACV0RVh0ZGF0ZTptb2RpZnkAMjAxOC0wNi0yNlQwMDo0ODoxNy0wNDowMFsuSm8AAAAASUVORK5CYII=") no-repeat center;
 }
 
+/*
+** IE11 DOES NOT SHRINK A FLEX AREA BELOW ITS CONTENT WITH A BASIS OF auto:
+** THE LONG LISTS PUSHED THE STATUS BAR OFF THE BOTTOM. SO THE GROWING AREAS
+** START FROM 0px, AND THE PAGES CUT WHAT DOES NOT FIT (THEIR LISTS SCROLL).
+*/
+.app_body,
+.tab_page,
+.perm_layout,
+.accounts_pane,
+.acl_pane
+{
+	overflow: hidden;
+}
+
+.settings_page,
+.about_page
+{
+	overflow-y: auto;
+}
+
 /* PERMISSIONS: THE ACCOUNTS ON THE LEFT, THE FOLDER'S ENTRIES ON THE RIGHT */
 .perm_layout
 {
-	      flex: 1 1 auto;
+	      flex: 1 1 0px;
 	   display: -ms-flexbox;
 	   display: flex;
-	  -ms-flex: 1 1 auto;
+	  -ms-flex: 1 1 0px;
 	min-height: 0;
 }
 
@@ -548,10 +619,10 @@ button[role=tab]:first-child[aria-selected=true]
 
 .account_list
 {
-	      flex: 1 1 auto;
+	      flex: 1 1 0px;
 	    margin: 0;
 	   padding: 2px;
-	  -ms-flex: 1 1 auto;
+	  -ms-flex: 1 1 0px;
 	list-style: none;
 	min-height: 0;
 	overflow-y: auto;
@@ -575,15 +646,17 @@ button[role=tab]:first-child[aria-selected=true]
 .account_list li .account_name
 {
 	     overflow: hidden;
+	  margin-left: 6px; /* AS "> * + *" ABOVE, FOR IE 6 */
 	text-overflow: ellipsis;
 }
 
 .account_list li .account_domain
 {
-	color: #808080;
+	      color: #808080;
+	margin-left: 6px;
 }
 
-.account_list li[aria-selected] .account_domain
+.account_list li.picked .account_domain
 {
 	color: #C0C0C0;
 }
@@ -591,10 +664,10 @@ button[role=tab]:first-child[aria-selected=true]
 .acl_pane,
 .acl_view
 {
-	              flex: 1 1 auto;
+	              flex: 1 1 0px;
 	           display: -ms-flexbox;
 	           display: flex;
-	          -ms-flex: 1 1 auto;
+	          -ms-flex: 1 1 0px;
 	         min-width: 0;
 	        min-height: 0;
 	    flex-direction: column;
@@ -695,16 +768,26 @@ button[role=tab]:first-child[aria-selected=true]
 	visibility: hidden;
 }
 
+/*
+** EVERY OPEN DIALOG SITS IN THE ONE LAYER: EACH ONE IN THE MIDDLE, THE
+** NEWEST ON TOP (NOT SIDE BY SIDE), A TALL ONE SCROLLS.
+*/
 .dialog_window
 {
-	      border: 1px solid;
-	     padding: 3px;
-	    position: relative;
-	   min-width: 380px;
-	   max-width: 620px;
-	  background: #D4D0C8;
-	  box-shadow: inset 1px 1px #FFF, inset -1px -1px #808080;
-	border-color: #D4D0C8 #404040 #404040 #D4D0C8;
+	          top: 50%;
+	         left: 50%;
+	       border: 1px solid;
+	      padding: 3px;
+	     position: absolute;
+	    min-width: 380px;
+	    max-width: 620px;
+	    transform: translate(-50%, -50%);
+	   overflow-y: auto;
+	   max-height: 96%;
+	   background: #D4D0C8;
+	   box-shadow: inset 1px 1px #FFF, inset -1px -1px #808080;
+	 border-color: #D4D0C8 #404040 #404040 #D4D0C8;
+	-ms-transform: translate(-50%, -50%);
 }
 
 .title-bar
@@ -730,7 +813,10 @@ button[role=tab]:first-child[aria-selected=true]
 	text-overflow: ellipsis;
 }
 
-/* WINDOWS' OWN GLYPHS: THE Marlett FONT ("r" CLOSE, "0" MINIMIZE, ...) */
+/*
+** WINDOWS' OWN GLYPHS: THE Marlett FONT ("r" CLOSE, "0" MINIMIZE, ...).
+** script.js WRITES THE "r" IN (IE 7 AND OLDER HAVE NO :before)
+*/
 .title-bar-controls button
 {
 	       font: 9px Marlett;
@@ -746,11 +832,6 @@ button[role=tab]:first-child[aria-selected=true]
 .title-bar-controls button:active
 {
 	padding: 1px 0 0 1px;
-}
-
-.title-bar-controls button[aria-label=Close]:before
-{
-	content: "r";
 }
 
 .window-body,
@@ -974,14 +1055,21 @@ fieldset
 {
 	    margin: 0;
 	    border: 1px solid #808080;
-	   padding: 6px 8px 8px;
+	   padding: 4px 8px 8px;
 	box-shadow: 1px 1px #FFF, inset 1px 1px #FFF;
 }
 
+/*
+** IE DRAWS THE LEGEND OVER THE FIRST ROW WITHOUT ITS OWN SPACE BELOW. ITS
+** BACKGROUND HIDES THE BOX'S WHITE ETCHED LINE, WHICH IE DOES NOT CUT AWAY
+** BEHIND THE TITLE (ONLY THE BORDER ITSELF).
+*/
 legend
 {
-	  color: #000;
-	padding: 0 3px;
+	        color: #000;
+	      padding: 0 3px;
+	   background: #D4D0C8;
+	margin-bottom: 6px;
 }
 
 .settings_page
@@ -1067,4 +1155,159 @@ legend
 	     margin-top: 14px;
 	  -ms-flex-pack: center;
 	justify-content: center;
+}
+
+/*
+** IE 9 AND OLDER: WINDOWS 2000 AND XP, OR A WINDOWS 7 THAT NEVER GOT IE 10.
+** NO FLEXBOX, SO script.js PUTS no_flex ON THE PAGE. THE PARTS STAND UNDER
+** EACH OTHER AS PLAIN BLOCKS AND THE WINDOW SCROLLS; A FEW ROWS FLOAT
+** INSTEAD. zoom: 1 IS FOR IE 6 AND 7, WHICH NEED IT TO HOLD A FLOAT.
+*/
+.no_flex .app_window
+{
+	     width: 100%;
+	    height: 100%;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.no_flex .app_body
+{
+	padding-bottom: 6px;
+}
+
+/* THE TABS SIDE BY SIDE WITHOUT THE SPACE BETWEEN THEM */
+.no_flex #tabs button
+{
+	float: left;
+}
+
+.no_flex .tab_page
+{
+	clear: left;
+}
+
+.no_flex .info_icon
+{
+	       display: inline-block;
+	vertical-align: middle;
+}
+
+/* PERMISSIONS: THE ACCOUNTS FLOAT LEFT, THE FOLDER'S ENTRIES TAKE THE REST */
+.no_flex .perm_layout
+{
+	    zoom: 1;
+	overflow: hidden;
+}
+
+.no_flex .accounts_pane
+{
+	float: left;
+}
+
+.no_flex .account_list
+{
+	height: 300px;
+}
+
+.no_flex .acl_pane
+{
+	    zoom: 1;
+	overflow: hidden;
+}
+
+.no_flex .drop_zone
+{
+	   padding: 24px 0;
+	text-align: center;
+}
+
+.no_flex .drop_icon
+{
+	 margin: 0 auto 4px;
+	display: block;
+}
+
+/* THE STATUS BAR: THE MODE FLOATS LEFT, THE MESSAGE TAKES THE REST */
+.no_flex .status-bar
+{
+	    zoom: 1;
+	overflow: hidden;
+}
+
+.no_flex #status_mode
+{
+	float: left;
+}
+
+.no_flex #status_text
+{
+	    zoom: 1;
+	  height: 13px;
+	overflow: hidden;
+}
+
+.no_flex .about_box
+{
+	margin: 0 auto;
+}
+
+/*
+** DIALOGS: position: fixed IS UNKNOWN TO IE 6, AND THE PAGE ITSELF DOES NOT
+** SCROLL, SO THE LAYER COVERS IT AS absolute. A DIALOG STANDS NEAR THE TOP,
+** AT THE MIDDLE BY ITS LEFT EDGE: script.js MOVES IT BACK BY HALF ITS WIDTH.
+*/
+.no_flex .modal_layer
+{
+	   width: 100%;
+	  height: 100%;
+	overflow: auto;
+	position: absolute;
+}
+
+.no_flex .dialog_window
+{
+	          top: 24px;
+	    transform: none;
+	   max-height: none;
+	-ms-transform: none;
+}
+
+.no_flex .title-bar
+{
+	position: relative;
+}
+
+.no_flex .title-bar-text
+{
+	  line-height: 18px;
+	padding-right: 20px;
+}
+
+.no_flex .title-bar-controls
+{
+	     top: 2px;
+	   right: 2px;
+	position: absolute;
+}
+
+.no_flex .dialog_buttons
+{
+	text-align: right;
+}
+
+.no_flex .message_row
+{
+	    zoom: 1;
+	overflow: hidden;
+}
+
+.no_flex .message_icon
+{
+	float: left;
+}
+
+.no_flex .message_row p
+{
+	overflow: hidden;
 }

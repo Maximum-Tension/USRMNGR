@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -183,6 +183,24 @@ typedef HRESULT (WINAPI *T_INSTALL_DRIVER)(
 /* ***************************** [^] STATE [^] ****************************** */
 
 /* **************************** [v] READING [v] ***************************** */
+/* 1 = A 32-BIT EXE ON 64-BIT WINDOWS. IsWow64Process CAME WITH XP SP2 */
+static int
+	LOCALFUNCTION__IS_WOW64(void)
+{
+	typedef BOOL (WINAPI *T_IS_WOW64)(HANDLE, PBOOL);
+	T_IS_WOW64	IS_WOW64;
+	BOOL		WOW;
+
+	IS_WOW64 = (T_IS_WOW64)(void *)
+		GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process");
+	WOW = FALSE;
+
+	if ((IS_WOW64 == NULL) || !IS_WOW64(GetCurrentProcess(), &WOW))
+		return (0);
+
+	return (WOW != FALSE);
+}
+
 /* A DWORD UNDER HKLM (THE 64-BIT VIEW, ALSO FROM THE 32-BIT EXE); -1: NONE */
 static long
 	LOCALFUNCTION__MACHINE_NUMBER(const WCHAR *PATH, const WCHAR *NAME)
@@ -513,39 +531,53 @@ static int
 #ifdef _WIN64
 	JSON_BOOL(REPLY, 1);
 #else /* !_WIN64 */
-	{
-		BOOL	WOW;
-
-		WOW = FALSE;
-		IsWow64Process(GetCurrentProcess(), &WOW);
-		JSON_BOOL(REPLY, WOW);
-	}
+	JSON_BOOL(REPLY, LOCALFUNCTION__IS_WOW64());
 #endif /* _WIN64 */
 	JSON_OBJECT_END(REPLY);
 	return (0);
 }
 
-/* 1 = SOMETHING ANSWERS ON HOST:PORT WITHIN WAIT_MS (THE LPD SERVICE) */
+/*
+# 1 = SOMETHING ANSWERS ON HOST:PORT WITHIN WAIT_MS (THE LPD SERVICE). AN
+# ADDRESS OR gethostbyname, NOT GetAddrInfoW: THAT ONE CAME WITH XP SP2.
+*/
 static int
 	LOCALFUNCTION__PORT_OPEN(const WCHAR *HOST, int PORT, int WAIT_MS)
 {
-	ADDRINFOW		HINT;
-	ADDRINFOW		*FOUND;
-	SOCKET			SOCK;
-	u_long			NONBLOCKING;
-	fd_set			WRITABLE;
-	struct timeval	WAIT;
-	WCHAR			SERVICE[8];
-	int				RESULT;
+	struct sockaddr_in	ADDRESS;
+	struct hostent		*FOUND;
+	SOCKET				SOCK;
+	u_long				NONBLOCKING;
+	fd_set				WRITABLE;
+	struct timeval		WAIT;
+	char				NAME[256];
+	int					RESULT;
 
-	memset(&HINT, 0, sizeof(HINT));
-	HINT.ai_family = AF_INET;
-	HINT.ai_socktype = SOCK_STREAM;
-	_snwprintf(SERVICE, 8, L"%d", PORT);
-	FOUND = NULL;
-
-	if ((GetAddrInfoW(HOST, SERVICE, &HINT, &FOUND) != 0) || (FOUND == NULL))
+	if (
+		WideCharToMultiByte(
+			CP_ACP, 0, HOST, -1, NAME, sizeof(NAME), NULL, NULL
+		) == 0
+	)
 		return (0);
+
+	memset(&ADDRESS, 0, sizeof(ADDRESS));
+	ADDRESS.sin_family = AF_INET;
+	ADDRESS.sin_port = htons((u_short)PORT);
+	ADDRESS.sin_addr.s_addr = inet_addr(NAME);
+
+	if (ADDRESS.sin_addr.s_addr == INADDR_NONE)
+	{
+		FOUND = gethostbyname(NAME);
+
+		if (
+			(FOUND == NULL) ||
+			(FOUND->h_addrtype != AF_INET) ||
+			(FOUND->h_addr_list[0] == NULL)
+		)
+			return (0);
+
+		memcpy(&ADDRESS.sin_addr, FOUND->h_addr_list[0], 4);
+	}
 
 	RESULT = 0;
 	SOCK = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -554,7 +586,7 @@ static int
 	{
 		NONBLOCKING = 1;
 		ioctlsocket(SOCK, FIONBIO, &NONBLOCKING);
-		connect(SOCK, FOUND->ai_addr, (int)FOUND->ai_addrlen);
+		connect(SOCK, (struct sockaddr *)&ADDRESS, sizeof(ADDRESS));
 		FD_ZERO(&WRITABLE);
 		FD_SET(SOCK, &WRITABLE);
 		WAIT.tv_sec = WAIT_MS / 1000;
@@ -563,7 +595,6 @@ static int
 		closesocket(SOCK);
 	}
 
-	FreeAddrInfoW(FOUND);
 	return (RESULT);
 }
 
@@ -1265,14 +1296,11 @@ static DWORD
 	WCHAR				LINE[1024];
 	const WCHAR			*FOLDER;
 	DWORD				CODE;
-	BOOL				WOW;
 
 	GetWindowsDirectoryW(WINDOWS, MAX_PATH);
 	FOLDER = L"System32";
-	WOW = FALSE;
-	IsWow64Process(GetCurrentProcess(), &WOW);
 
-	if (WOW)
+	if (LOCALFUNCTION__IS_WOW64())
 		FOLDER = L"Sysnative";
 
 	if (ON)

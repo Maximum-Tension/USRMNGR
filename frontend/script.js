@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -88,6 +88,7 @@ var		popup_closers = {}; /* NAME -> CLOSE THE DIALOG (ALT+F4 ON IT) */
 var		log_notice_error = ""; /* WHY THE SECURITY LOG COULD NOT BE READ */
 var		log_job_timer = 0;
 var		log_job_was_running = false;
+var		no_flex = false; /* IE 9 AND OLDER: SEE old_engine_start() */
 
 /* SMALL HELPERS */
 
@@ -116,6 +117,33 @@ function
 {
 	while (node.firstChild)
 		node.removeChild(node.firstChild);
+}
+
+/*
+** A CLASS ON OR OFF BY ITS NAME. IT WORKS ON className ITSELF: IE 7 AND
+** OLDER HAVE NO classList OF THEIR OWN
+*/
+function
+	set_class(node, name, on)
+{
+	const	others = (" " + node.className + " ").replace(" " + name + " ", " ");
+	var		value = others.replace(/^\s+|\s+$/g, "");
+
+	if (on)
+		value = value ? value + " " + name : name;
+	node.className = value;
+}
+
+/*
+** HIDES OR SHOWS AN ELEMENT. IE 6 MATCHES NO [hidden] IN CSS, AND IE 7 AND
+** 8 DO NOT ALWAYS DRAW IT AGAIN WHEN IT CHANGES: THE is_hidden CLASS DOES IT
+** THERE (classic.css)
+*/
+function
+	set_hidden(node, flag)
+{
+	node.hidden = !!flag;
+	set_class(node, "is_hidden", !!flag);
 }
 
 function
@@ -834,7 +862,7 @@ async function
 			parts.how_share.checked = true;
 
 		parts.driver.disabled = !own_driver;
-		parts.driver_row.hidden = !own_driver;
+		set_hidden(parts.driver_row, !own_driver);
 		parts.host_driver.textContent = share && share.driver ? lang_text(846, remote.host, share.driver) : (share ? lang_text(870) : "");
 		if (share && !parts.name.dataset.typed)
 			parts.name.value = lang_text(851, share.share, remote.host);
@@ -1310,7 +1338,7 @@ async function
 	uses = res.data.uses || [];
 	saved_passwords = res.data.saved || [];
 	drives_taken = res.data.drives || [];
-	by_id("servers_elevated").hidden = !res.data.elevated;
+	set_hidden(by_id("servers_elevated"), !res.data.elevated);
 	render_servers();
 }
 
@@ -1521,9 +1549,9 @@ async function
 	}
 	mail_accounts = res.data.accounts || [];
 	mail_apps = res.data.apps || {};
-	by_id("mail_elevated").hidden = !res.data.elevated;
+	set_hidden(by_id("mail_elevated"), !res.data.elevated);
 	/* NEW OUTLOOK: ITS ACCOUNTS ARE IN MICROSOFT'S CLOUD, NOT ON THIS PC */
-	by_id("mail_new_outlook").hidden = !(res.data.new_outlook && res.data.new_outlook.found);
+	set_hidden(by_id("mail_new_outlook"), !(res.data.new_outlook && res.data.new_outlook.found));
 	by_id("mail_new_outlook").textContent = lang_text(res.data.new_outlook && res.data.new_outlook.running ? 1063 : 1064);
 	render_mail();
 }
@@ -1557,7 +1585,7 @@ function
 			bar.appendChild(button);
 		}
 	);
-	bar.hidden = !any;
+	set_hidden(bar, !any);
 }
 
 function
@@ -1707,7 +1735,7 @@ async function
 			parts.out_password.disabled = !own;
 
 		if (parts.leave)
-			parts.leave.parentNode.hidden = parts.kind.value !== "pop3";
+			set_hidden(parts.leave.parentNode, parts.kind.value !== "pop3");
 	}
 
 	/* A NEW ENCRYPTION MOVES A USUAL PORT TO THE NEW USUAL ONE */
@@ -2300,7 +2328,7 @@ function
 		}
 	);
 	by_id("logs_ignore").disabled = !log_rows[selected_log];
-	by_id("logs_more").hidden = !log_more;
+	set_hidden(by_id("logs_more"), !log_more);
 	by_id("logs_count").textContent = log_rows.length ? lang_text(log_more ? 1120 : 1119, log_rows.length) : "";
 }
 
@@ -2385,7 +2413,7 @@ async function
 	{
 		log_job_was_running = true;
 		log_job_timer = setTimeout(refresh_log_job, 1500);
-		bar.hidden = false;
+		set_hidden(bar, false);
 		return ;
 	}
 	if (log_job_was_running && !job && log_settings && log_settings.job)
@@ -2427,7 +2455,7 @@ async function
 		bar.appendChild(make("p", "", text));
 		bar.appendChild(button);
 	}
-	bar.hidden = !text;
+	set_hidden(bar, !text);
 }
 
 /* "a";"b" WITH ITS QUOTES DOUBLED, SO EXCEL READS IT AS IT IS */
@@ -2828,13 +2856,13 @@ function
 	by_id("set_glass").disabled = !state.alpha;
 	by_id("set_popups").checked = settings.popups && state.alpha;
 	by_id("set_popups").disabled = !state.alpha;
-	by_id("set_no_alpha").hidden = state.alpha;
+	set_hidden(by_id("set_no_alpha"), state.alpha);
 	/* THE INTERNET EXPLORER WINDOW SAYS WHY, NOT "THIS WEBVIEW2 RUNTIME" */
 	by_id("set_no_alpha").setAttribute("data-lang", state.classic ? "623" : "605");
 	by_id("set_no_alpha").textContent = lang_text(state.classic ? 623 : 605);
 	by_id("set_updates").checked = settings.updates;
 	by_id("set_language").value = settings.language || "";
-	by_id("set_restart").hidden = !update_answer || update_answer.result !== 1;
+	set_hidden(by_id("set_restart"), !update_answer || update_answer.result !== 1);
 	if (!update_answer)
 		line.textContent = "";
 	else if (update_answer.result === 1)
@@ -2873,7 +2901,7 @@ async function
 	const	button = by_id("set_check");
 
 	button.disabled = true;
-	by_id("set_restart").hidden = true;
+	set_hidden(by_id("set_restart"), true);
 	by_id("set_check_text").textContent = lang_text(613);
 	try
 	{
@@ -2953,6 +2981,8 @@ function
 			win.setAttribute("aria-modal", "true");
 			close.type = "button";
 			close.setAttribute("aria-label", "Close"); /* 7.css'S GLYPH */
+			if (state.classic)
+				close.textContent = "r"; /* MARLETT'S CLOSE (classic.css) */
 			close.title = lang_text(11);
 			controls.appendChild(close);
 			bar.appendChild(make("div", "title-bar-text", title));
@@ -3028,7 +3058,7 @@ function
 					document.removeEventListener("keydown", on_key, true);
 					win.remove();
 					if (!modal_layer.firstChild)
-						modal_layer.hidden = true;
+						set_hidden(modal_layer, true);
 				}
 				resolve(value);
 			}
@@ -3118,12 +3148,33 @@ async function
 	{
 		document.addEventListener("keydown", on_key, true);
 		modal_layer.appendChild(win);
-		modal_layer.hidden = false;
+		set_hidden(modal_layer, false);
+		center_dialog(win);
 		return (null);
 	}
 	view.document.addEventListener("keydown", on_key, true);
 	popup_closers[view.name] = on_close;
 	return (view);
+}
+
+/*
+** IE 9 AND OLDER: NO FLEXBOX, AND IE 8 AND OLDER NO transform EITHER. THE
+** DIALOG STANDS AT THE MIDDLE BY ITS LEFT EDGE (classic.css), SO HALF ITS
+** WIDTH MOVES IT BACK. THE WIDTH IS TAKEN AT THE LEFT OF THE PAGE: AT THE
+** MIDDLE IT WOULD ONLY HAVE HALF THE PAGE TO GROW IN
+*/
+function
+	center_dialog(win)
+{
+	var		width;
+
+	if (!no_flex)
+		return ;
+
+	win.style.left = "0px";
+	width = win.offsetWidth;
+	win.style.left = "";
+	win.style.marginLeft = -Math.round(width / 2) + "px";
 }
 
 /* A STYLE SIZE OF THE PAGE IN PIXELS, LIKE --edge */
@@ -3141,12 +3192,12 @@ function
 	var		box;
 
 	modal_layer.classList.add("measuring");
-	modal_layer.hidden = false;
+	set_hidden(modal_layer, false);
 	modal_layer.appendChild(win);
 	box = win.getBoundingClientRect();
 	win.remove();
 	modal_layer.classList.remove("measuring");
-	modal_layer.hidden = !modal_layer.firstChild;
+	set_hidden(modal_layer, !modal_layer.firstChild);
 	return ({ width: Math.ceil(box.width + edge * 2), height: Math.ceil(box.height + edge * 2) });
 }
 
@@ -3565,7 +3616,7 @@ function
 	show_mode()
 {
 	status_mode.textContent = can_change() ? lang_text(18) : lang_text(19);
-	info_bar.hidden = can_change();
+	set_hidden(info_bar, can_change());
 	if (state.worker === "declined")
 		info_text.textContent = lang_text(22);
 	else if (state.worker === "failed")
@@ -3618,7 +3669,8 @@ function
 			const	is_it = tab.getAttribute("aria-controls") === panel_id;
 
 			tab.setAttribute("aria-selected", is_it ? "true" : "false");
-			by_id(tab.getAttribute("aria-controls")).hidden = !is_it;
+			set_class(tab, "tab_on", is_it); /* IE 6: NO [aria-selected] */
+			set_hidden(by_id(tab.getAttribute("aria-controls")), !is_it);
 		}
 	);
 	if (panel_id === "tab_shares")
@@ -4020,9 +4072,11 @@ function
 						function(other)
 						{
 							other.removeAttribute("aria-selected");
+							set_class(other, "picked", false);
 						}
 					);
 					item.setAttribute("aria-selected", "true");
+					set_class(item, "picked", true); /* IE 6: NO [aria-selected] */
 				}
 			);
 			item.addEventListener(
@@ -4103,8 +4157,8 @@ function
 function
 	render_acl()
 {
-	drop_zone.hidden = !!acl;
-	acl_view.hidden = !acl;
+	set_hidden(drop_zone, !!acl);
+	set_hidden(acl_view, !acl);
 	if (!acl)
 		return ;
 
@@ -4114,7 +4168,7 @@ function
 	by_id("owner_name").textContent = acl.owner ? account_label(acl.owner) : lang_text(329);
 	acl_inherit.checked = !acl.protected;
 	by_id("acl_undo").disabled = !acl.can_undo;
-	by_id("acl_reset").hidden = !acl.is_dir;
+	set_hidden(by_id("acl_reset"), !acl.is_dir);
 	clear(acl_body);
 	if (acl.null_dacl)
 	{
@@ -5095,6 +5149,7 @@ function
 async function
 	main()
 {
+	old_engine_start();
 	window_start();
 	tabs_start();
 	users_start();
@@ -5107,6 +5162,7 @@ async function
 	logs_start();
 	drop_start();
 	keys_start();
+	selection_guard_start();
 	context_menu_start();
 	popups_start();
 	settings_start();
@@ -5119,4 +5175,89 @@ async function
 		say(lang_text(17));
 }
 
-main();
+/*
+** THE IE WINDOW ON OLD WINDOWS: IE 9 AND OLDER HAVE NO FLEXBOX, SO THE PAGE
+** GETS no_flex AND classic.css LAYS IT OUT WITH PLAIN BLOCKS. WHAT THE PAGE
+** STARTS HIDDEN GETS is_hidden TOO (SEE set_hidden())
+*/
+function
+	old_engine_start()
+{
+	const	all = document.getElementsByTagName("*");
+	var		index;
+
+	no_flex = typeof(html.style.flex) !== "string" && typeof(html.style.msFlex) !== "string";
+	set_class(html, "no_flex", no_flex);
+	for (index = 0; index < all.length; index++)
+		if (typeof(all[index].getAttribute("hidden")) === "string")
+			set_class(all[index], "is_hidden", true);
+}
+
+/*
+** IE 9 AND OLDER HAVE NO user-select: A SELECTION THAT DOES NOT START IN A
+** TEXT BOX, A TEXT AREA OR A COMMAND LINE TO COPY IS STOPPED HERE. ELSEWHERE
+** THE CSS ALREADY DOES IT, AND THIS CHANGES NOTHING.
+*/
+function
+	selection_guard_start()
+{
+	document.addEventListener(
+		"selectstart",
+		function(event)
+		{
+			var		node = event.target || event.srcElement;
+
+			while (node && node.nodeType !== 1)
+				node = node.parentNode;
+
+			while (node && node !== document.body)
+			{
+				if (
+					node.tagName === "INPUT" ||
+					node.tagName === "TEXTAREA" ||
+					(" " + node.className + " ").indexOf(" code_line ") >= 0
+				)
+					return ;
+
+				node = node.parentNode;
+			}
+			event.preventDefault();
+		}
+	);
+}
+
+/*
+** STARTS THE PAGE ONCE usrmngr.* IS THERE. WEBVIEW2 ADDS IT BEFORE THE PAGE
+** RUNS. THE INTERNET EXPLORER CONTROL CAN NOT: THE PAGE ASKS FOR IT WITH
+** "__wvready" (webview-c'S HANDSHAKE) AND WAITS A MOMENT FOR IT TO ARRIVE.
+** usrmngr.browse IS THE LAST ONE main.c BINDS.
+*/
+function
+	start_when_bound(tries)
+{
+	if (window.usrmngr && window.usrmngr.browse)
+	{
+		main();
+		return ;
+	}
+
+	if (tries === 0)
+	{
+		try
+		{
+			window.external.invoke("__wvready");
+		}
+		catch (error) {}
+	}
+
+	if (tries < 400)
+		setTimeout(
+			function()
+			{
+				start_when_bound(tries + 1);
+			},
+			25
+		);
+}
+
+start_when_bound(0);

@@ -609,7 +609,17 @@ HMEMORYMODULE MemoryLoadLibraryEx(const void *data, size_t size,
         }
     }
 
-    GetNativeSystemInfo(&sysInfo);
+    {
+        /* GetNativeSystemInfo came with XP: GetSystemInfo on Windows 2000.
+           Only the page size is used, and it is the same in both. */
+        typedef VOID (WINAPI *native_info_fn)(LPSYSTEM_INFO);
+        native_info_fn native_info = (native_info_fn)(void *)GetProcAddress(
+            GetModuleHandleW(L"kernel32.dll"), "GetNativeSystemInfo");
+        if (native_info != NULL)
+            native_info(&sysInfo);
+        else
+            GetSystemInfo(&sysInfo);
+    }
     alignedImageSize = AlignValueUp(old_header->OptionalHeader.SizeOfImage, sysInfo.dwPageSize);
     if (alignedImageSize != AlignValueUp(lastSectionEnd, sysInfo.dwPageSize)) {
         SetLastError(ERROR_BAD_EXE_FORMAT);

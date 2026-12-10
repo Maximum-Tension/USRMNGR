@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -97,7 +97,13 @@ static void
 # THE PROCESS ID ON THE OTHER END OF THE PIPE (SERVER 1: THE ONE THAT MADE
 # IT). LOOKED UP AT RUN TIME: SOME 32-BIT MINGW KITS HAVE NO IMPORT FOR
 # GetNamedPipe*ProcessId. 0 = NOT KNOWN, WHICH NEVER MATCHES A PROCESS.
+# LOCALMACRO__PEER_UNKNOWABLE: WINDOWS BEFORE VISTA CAN NOT TELL AT ALL.
+# THERE THE PIPE'S NAME (THIS PROCESS ID AND A COUNTER) AND ITS ONE
+# INSTANCE ARE THE ONLY GUARD; THOSE WINDOWS HAVE NO UAC EITHER, AND AN
+# ADMINISTRATOR NEEDS NO HELPER THERE (PROCESS_IS_ELEVATED).
 */
+#define LOCALMACRO__PEER_UNKNOWABLE ((DWORD) - 1)
+
 static DWORD
 	LOCALFUNCTION__PIPE_PEER(HANDLE PIPE, int SERVER)
 {
@@ -120,10 +126,29 @@ static DWORD
 
 	ID = 0;
 
-	if ((PEER == NULL) || !PEER(PIPE, &ID))
+	if (PEER == NULL)
+		return (LOCALMACRO__PEER_UNKNOWABLE);
+
+	if (!PEER(PIPE, &ID))
 		return (0);
 
 	return ((DWORD)ID);
+}
+
+/* GetProcessId (XP SP1 AND LATER), LOOKED UP: 0 WHEN IT IS NOT THERE */
+static DWORD
+	LOCALFUNCTION__PROCESS_ID(HANDLE PROCESS)
+{
+	typedef DWORD (WINAPI *T_PROCESS_ID)(HANDLE);
+	T_PROCESS_ID	PROCESS_ID;
+
+	PROCESS_ID = (T_PROCESS_ID)(void *)
+		GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetProcessId");
+
+	if (PROCESS_ID == NULL)
+		return (0);
+
+	return (PROCESS_ID(PROCESS));
 }
 
 /* READS OR WRITES EXACTLY LENGTH BYTES. WORKS ON OVERLAPPED HANDLES TOO */
@@ -401,7 +426,13 @@ static int
 	/* ONLY THE PROCESS WE STARTED MAY BE ON THE OTHER END */
 	CLIENT = LOCALFUNCTION__PIPE_PEER(G_WORKER_PIPE, 0);
 
-	if ((CLIENT == 0) || (CLIENT != GetProcessId(G_WORKER_PROCESS)))
+	if (
+		(CLIENT != LOCALMACRO__PEER_UNKNOWABLE) &&
+		(
+			(CLIENT == 0) ||
+			(CLIENT != LOCALFUNCTION__PROCESS_ID(G_WORKER_PROCESS))
+		)
+	)
 	{
 		return (LOCALFUNCTION__WORKER_FAIL(
 			WORKER_FAILED,
@@ -539,7 +570,10 @@ static int
 	/* ONLY THE WINDOW THAT STARTED US MAY GIVE ORDERS */
 	SERVER = LOCALFUNCTION__PIPE_PEER(PIPE, 1);
 
-	if ((SERVER == 0) || (SERVER != WINDOW))
+	if (
+		(SERVER != LOCALMACRO__PEER_UNKNOWABLE) &&
+		((SERVER == 0) || (SERVER != WINDOW))
+	)
 	{
 		CloseHandle(PIPE);
 		return (4);

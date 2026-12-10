@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/11/27      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/09      |#-->
+<!--#|    Update | 2026/12/10      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en">
@@ -30,6 +30,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="color-scheme" content="light"/>
   <title>User Manager</title>
+  <!-- IE 8 AND OLDER (THE IE WINDOW ON WINDOWS 2000 AND XP) DO NOT KNOW article,
+       aside AND section: UNTIL EACH ONE IS MADE ONCE HERE, THEY HOLD NO CHILDREN
+       AND TAKE NO STYLE. THE LIBRARY SKIPS COMMENTS, SO THIS RUNS AS IT IS -->
+  <!--[if lt IE 9]>
+   <script>
+    document.createElement("article");
+    document.createElement("aside");
+    document.createElement("section");
+   </script>
+  <![endif]-->
   <!-- 7.css (MIT, KHANG NGUYEN DUY): THE WINDOWS 7 CONTROLS, UNCHANGED -->
   <style>/*@7_CSS@*/</style>
   <!-- THE APP'S OWN LAYOUT ON TOP OF IT -->
@@ -57,7 +67,7 @@
      <button type="button" id="elevate_button" data-lang="21">Run as administrator…</button>
     </div>
     <menu role="tablist" aria-label="Sections" data-lang-aria="6" id="tabs">
-     <button type="button" role="tab" aria-selected="true" aria-controls="tab_users" data-lang="1">Users</button>
+     <button type="button" role="tab" aria-selected="true" aria-controls="tab_users" data-lang="1" class="tab_on">Users</button>
      <button type="button" role="tab" aria-controls="tab_permissions" data-lang="2">Permissions</button>
      <button type="button" role="tab" aria-controls="tab_shares" data-lang="3">Shares</button>
      <button type="button" role="tab" aria-controls="tab_printers" data-lang="40">Printers</button>

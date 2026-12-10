@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -470,6 +470,52 @@ static void
 /* ************************ [^] BACKUPS AND UNDO [^] ************************ */
 
 /* **************************** [v] READING [v] ***************************** */
+/*
+# XP AND VISTA FUNCTIONS, LOOKED UP AT RUN TIME SO THE EXE STARTS ON
+# WINDOWS 2000: GetInheritanceSourceW (THE "INHERITED FROM" COLUMN, EMPTY
+# WITHOUT IT) AND TreeResetNamedSecurityInfoW ("REPLACE ALL CHILD
+# PERMISSIONS", VISTA AND LATER ONLY).
+*/
+typedef DWORD (WINAPI *T_INHERITANCE_SOURCE)(
+	LPWSTR,
+	SE_OBJECT_TYPE,
+	SECURITY_INFORMATION,
+	BOOL,
+	GUID **,
+	DWORD,
+	PACL,
+	PVOID,
+	PGENERIC_MAPPING,
+	PINHERITED_FROMW
+);
+typedef DWORD (WINAPI *T_FREE_INHERITED)(PINHERITED_FROMW, USHORT, PVOID);
+typedef DWORD (WINAPI *T_TREE_RESET)(
+	LPWSTR,
+	SE_OBJECT_TYPE,
+	SECURITY_INFORMATION,
+	PSID,
+	PSID,
+	PACL,
+	PACL,
+	BOOL,
+	PVOID,
+	int,
+	PVOID
+);
+
+static FARPROC
+	LOCALFUNCTION__ADVAPI(const char *NAME)
+{
+	HMODULE	ADVAPI;
+
+	ADVAPI = GetModuleHandleW(L"advapi32.dll");
+
+	if (ADVAPI == NULL)
+		return (NULL);
+
+	return (GetProcAddress(ADVAPI, NAME));
+}
+
 /* THE PAGE'S "path" AS A FULL PATH WITHOUT A TRAILING SLASH, IF IT EXISTS */
 static WCHAR *
 	LOCALFUNCTION__ACL_PATH(
@@ -618,10 +664,13 @@ static int
 	ACCESS_ALLOWED_ACE		*ENTRY;
 	INHERITED_FROMW			*FROM;
 	GENERIC_MAPPING			MAPPING;
+	T_INHERITANCE_SOURCE	SOURCE;
+	T_FREE_INHERITED		RELEASE;
 
 	OWNER = NULL;
 	DACL = NULL;
 	FROM = NULL;
+	RELEASE = NULL;
 	STATUS = LOCALFUNCTION__ACL_READ(PATH, &SD, &OWNER, &DACL);
 
 	if (STATUS != ERROR_SUCCESS)
@@ -636,22 +685,32 @@ static int
 		MAPPING.GenericWrite = FILE_GENERIC_WRITE;
 		MAPPING.GenericExecute = FILE_GENERIC_EXECUTE;
 		MAPPING.GenericAll = FILE_ALL_ACCESS;
+		SOURCE = (T_INHERITANCE_SOURCE)(void *)LOCALFUNCTION__ADVAPI(
+			"GetInheritanceSourceW"
+		);
+		RELEASE = (T_FREE_INHERITED)(void *)LOCALFUNCTION__ADVAPI(
+			"FreeInheritedFromArray"
+		);
 
 		if (
 			(FROM != NULL) &&
 			(
-				GetInheritanceSourceW(
-					(LPWSTR)PATH,
-					SE_FILE_OBJECT,
-					DACL_SECURITY_INFORMATION,
-					IS_DIR,
-					NULL,
-					0,
-					DACL,
-					NULL,
-					&MAPPING,
-					FROM
-				) != ERROR_SUCCESS
+				(SOURCE == NULL) ||
+				(RELEASE == NULL) ||
+				(
+					SOURCE(
+						(LPWSTR)PATH,
+						SE_FILE_OBJECT,
+						DACL_SECURITY_INFORMATION,
+						IS_DIR,
+						NULL,
+						0,
+						DACL,
+						NULL,
+						&MAPPING,
+						FROM
+					) != ERROR_SUCCESS
+				)
 			)
 		)
 		{
@@ -755,7 +814,7 @@ static int
 
 	if (FROM != NULL)
 	{
-		FreeInheritedFromArray(FROM, DACL->AceCount, NULL);
+		RELEASE(FROM, DACL->AceCount, NULL);
 		free(FROM);
 	}
 
@@ -1270,6 +1329,7 @@ static int
 	PSID					OWNER;
 	PACL					DACL;
 	PACL					OWN;
+	T_TREE_RESET			RESET;
 	DWORD					STATUS;
 	int						IS_DIR;
 	int						PROTECT;
@@ -1298,9 +1358,15 @@ static int
 	OWN = LOCALFUNCTION__ACL_REBUILD(DACL, -1, NULL, 0);
 	LOCALFUNCTION__ACL_BACKUP_PUSH(PATH, SD);
 	STATUS = ERROR_NOT_ENOUGH_MEMORY;
+	RESET = (T_TREE_RESET)(void *)LOCALFUNCTION__ADVAPI(
+		"TreeResetNamedSecurityInfoW"
+	);
 
-	if (OWN != NULL)
-		STATUS = TreeResetNamedSecurityInfoW(
+	if ((OWN != NULL) && (RESET == NULL))
+		STATUS = ERROR_CALL_NOT_IMPLEMENTED; /* BEFORE VISTA */
+
+	if ((OWN != NULL) && (RESET != NULL))
+		STATUS = RESET(
 			PATH,
 			SE_FILE_OBJECT,
 			DACL_SECURITY_INFORMATION | LOCALFUNCTION__ACL_PROTECT_BIT(PROTECT),

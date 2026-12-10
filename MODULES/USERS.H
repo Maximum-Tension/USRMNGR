@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -470,24 +470,31 @@ static int
 /* ************************** [^] LOCAL GROUPS [^] ************************** */
 
 /* ***************** [v] HIDDEN FROM THE SIGN-IN SCREEN [v] ***************** */
+/* RegOpenKeyEx, NOT RegGetValue: THAT ONE CAME WITH VISTA */
 static int
 	LOCALFUNCTION__IS_HIDDEN(const WCHAR *NAME)
 {
+	HKEY	KEY;
 	DWORD	VALUE;
 	DWORD	SIZE;
-
-	SIZE = sizeof(VALUE);
+	DWORD	TYPE;
+	LONG	STATUS;
 
 	if (
-		RegGetValueW(
-			HKEY_LOCAL_MACHINE,
-			LOCALMACRO__HIDE_KEY,
-			NAME,
-			RRF_RT_REG_DWORD,
-			NULL,
-			&VALUE,
-			&SIZE
+		RegOpenKeyExW(
+			HKEY_LOCAL_MACHINE, LOCALMACRO__HIDE_KEY, 0, KEY_READ, &KEY
 		) != ERROR_SUCCESS
+	)
+		return (0);
+
+	SIZE = sizeof(VALUE);
+	STATUS = RegQueryValueExW(KEY, NAME, NULL, &TYPE, (BYTE *)&VALUE, &SIZE);
+	RegCloseKey(KEY);
+
+	if (
+		(STATUS != ERROR_SUCCESS) ||
+		(TYPE != REG_DWORD) ||
+		(SIZE != sizeof(VALUE))
 	)
 		return (0);
 

@@ -79,9 +79,7 @@
  */
 #include <ws2tcpip.h>
 /******* """"""""""""
- * int	getnameinfo(
- * 	const struct sockaddr *, socklen_t, char *, DWORD, char *, DWORD, int
- * );
+ * struct hostent	*gethostbyaddr(const char *, int, int);
  */
 #include <iphlpapi.h>
 /******* """"""""""""
@@ -326,7 +324,7 @@ static void
 	struct sockaddr_in	ADDRESS;
 	unsigned char		MAC[8];
 	ULONG				MAC_SIZE;
-	char				NAME[NI_MAXHOST];
+	struct hostent		*FOUND;
 
 	if (HOST->IPV4 == 0)
 		return ;
@@ -335,21 +333,14 @@ static void
 	ADDRESS.sin_family = AF_INET;
 	ADDRESS.sin_addr.s_addr = HOST->IPV4;
 
-	if (
-		(HOST->NAME[0] == '\0') &&
-		(
-			getnameinfo(
-				(struct sockaddr *)&ADDRESS,
-				sizeof(ADDRESS),
-				NAME,
-				sizeof(NAME),
-				NULL,
-				0,
-				NI_NAMEREQD
-			) == 0
-		)
-	)
-		snprintf(HOST->NAME, sizeof(HOST->NAME), "%s", NAME);
+	/* gethostbyaddr, NOT getnameinfo: THAT ONE CAME WITH XP */
+	if (HOST->NAME[0] == '\0')
+	{
+		FOUND = gethostbyaddr((const char *)&ADDRESS.sin_addr, 4, AF_INET);
+
+		if ((FOUND != NULL) && (FOUND->h_name != NULL))
+			snprintf(HOST->NAME, sizeof(HOST->NAME), "%s", FOUND->h_name);
+	}
 
 	MAC_SIZE = sizeof(MAC);
 
@@ -373,6 +364,58 @@ static void
 /* ***************************** [^] NAMES [^] ****************************** */
 
 /* ********************* [v] THIS PC'S CONNECTIONS [v] ********************** */
+/*
+# WINDOWS' SAVED PASSWORDS (Cred*, XP AND LATER), LOOKED UP AT RUN TIME SO
+# THE EXE STILL STARTS ON WINDOWS 2000: THERE THE LIST IS EMPTY AND SAVING
+# ONE SAYS IT IS NOT THERE (ERROR_CALL_NOT_IMPLEMENTED).
+*/
+typedef BOOL(WINAPI
+				 *T_CRED_ENUMERATE)(LPCWSTR, DWORD, DWORD *, PCREDENTIALW **);
+typedef BOOL (WINAPI *T_CRED_WRITE)(PCREDENTIALW, DWORD);
+typedef BOOL (WINAPI *T_CRED_REMOVE)(LPCWSTR, DWORD, DWORD);
+typedef VOID (WINAPI *T_CRED_FREE)(PVOID);
+
+typedef struct S_CRED
+{
+	int					LOADED;
+	T_CRED_ENUMERATE	ENUMERATE;
+	T_CRED_WRITE		WRITE;
+	T_CRED_REMOVE		REMOVE;
+	T_CRED_FREE			FREE;
+}	S_CRED;
+
+static S_CRED	G_CRED;
+
+/* 1 = WINDOWS HAS SAVED PASSWORDS */
+static int
+	LOCALFUNCTION__CRED_LOAD(void)
+{
+	HMODULE	ADVAPI;
+
+	if (!G_CRED.LOADED)
+	{
+		G_CRED.LOADED = 1;
+		ADVAPI = GetModuleHandleW(L"advapi32.dll");
+
+		if (ADVAPI != NULL)
+		{
+			G_CRED.ENUMERATE = (T_CRED_ENUMERATE)(void *)
+				GetProcAddress(ADVAPI, "CredEnumerateW");
+			G_CRED.WRITE =
+				(T_CRED_WRITE)(void *)GetProcAddress(ADVAPI, "CredWriteW");
+			G_CRED.REMOVE =
+				(T_CRED_REMOVE)(void *)GetProcAddress(ADVAPI, "CredDeleteW");
+			G_CRED.FREE =
+				(T_CRED_FREE)(void *)GetProcAddress(ADVAPI, "CredFree");
+		}
+	}
+
+	return (
+		(G_CRED.ENUMERATE != NULL) && (G_CRED.WRITE != NULL) &&
+		(G_CRED.REMOVE != NULL) && (G_CRED.FREE != NULL)
+	);
+}
+
 /*
 # THE DRIVE LETTERS THAT ARE TAKEN, AS BITS (A = 1): DISKS AND DRIVES OF
 # THIS USER (GetLogicalDrives), CONNECTIONS (USES) AND THE REMEMBERED ONES
@@ -547,7 +590,7 @@ static int
 	JSON_ARRAY_BEGIN(REPLY);
 	SAVED = NULL;
 
-	if (CredEnumerateW(NULL, 0, &TOTAL, &SAVED))
+	if (LOCALFUNCTION__CRED_LOAD() && G_CRED.ENUMERATE(NULL, 0, &TOTAL, &SAVED))
 	{
 		for (INDEX = 0; INDEX < TOTAL; INDEX++)
 		{
@@ -562,7 +605,7 @@ static int
 			JSON_OBJECT_END(REPLY);
 		}
 
-		CredFree(SAVED);
+		G_CRED.FREE(SAVED);
 	}
 
 	JSON_ARRAY_END(REPLY);
@@ -646,19 +689,23 @@ static int
 
 	SAVED = NULL;
 
-	if (FORGET_PASSWORD && CredEnumerateW(NULL, 0, &TOTAL, &SAVED))
+	if (
+		FORGET_PASSWORD &&
+		LOCALFUNCTION__CRED_LOAD() &&
+		G_CRED.ENUMERATE(NULL, 0, &TOTAL, &SAVED)
+	)
 	{
 		for (INDEX = 0; INDEX < TOTAL; INDEX++)
 			if (
 				(SAVED[INDEX]->Type == CRED_TYPE_DOMAIN_PASSWORD) &&
 				(_wcsicmp(SAVED[INDEX]->TargetName, SERVER) == 0) &&
-				CredDeleteW(
+				G_CRED.REMOVE(
 					SAVED[INDEX]->TargetName, CRED_TYPE_DOMAIN_PASSWORD, 0
 				)
 			)
 				COUNT++;
 
-		CredFree(SAVED);
+		G_CRED.FREE(SAVED);
 	}
 
 	return (COUNT);
@@ -708,7 +755,10 @@ static int
 	CREDENTIAL.CredentialBlobSize = (DWORD)(wcslen(PASSWORD) * sizeof(WCHAR));
 	CREDENTIAL.Persist = CRED_PERSIST_ENTERPRISE;
 
-	if (!CredWriteW(&CREDENTIAL, 0))
+	if (!LOCALFUNCTION__CRED_LOAD())
+		return (ERROR_CALL_NOT_IMPLEMENTED);
+
+	if (!G_CRED.WRITE(&CREDENTIAL, 0))
 		return ((int)GetLastError());
 
 	return (0);
@@ -904,7 +954,8 @@ static int
 	DONE = FALSE;
 
 	if (TARGET != NULL)
-		DONE = CredDeleteW(TARGET, CRED_TYPE_DOMAIN_PASSWORD, 0);
+		DONE = LOCALFUNCTION__CRED_LOAD() &&
+			G_CRED.REMOVE(TARGET, CRED_TYPE_DOMAIN_PASSWORD, 0);
 
 	free(TARGET);
 
