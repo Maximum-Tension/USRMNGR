@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/02 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -125,6 +125,20 @@
  * static int	CMD_HERE_MAIL_CLOSE(wv_value *, S_JSON *, char *, size_t);
  * static int	CMD_HERE_MAIL_OPEN(wv_value *, S_JSON *, char *, size_t);
  */
+#include "COMPUTER.H"
+/******* """"""""""""
+ * static int	CMD_COMPUTER_INFO(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_NAME(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_TEXT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_SUPPORT(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_NOTICE(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_RDP(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_IP(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_TIME(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_SMB1(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_SMB1_SET(wv_value *, S_JSON *, char *, size_t);
+ * static int	CMD_COMPUTER_RESTART(wv_value *, S_JSON *, char *, size_t);
+ */
 #include "LOGS.H"
 /******* """"""""
  * static int	LOGS_IS_CHANGE(const char *);
@@ -209,6 +223,17 @@ static const S_COMMAND G_COMMANDS[] = {
 	{ "logs.export", &CMD_LOGS_EXPORT },
 	{ "logs.ignore", &CMD_LOGS_IGNORE },
 	{ "logs.stop", &CMD_LOGS_STOP },
+	{ "computer.info", &CMD_COMPUTER_INFO },
+	{ "computer.name", &CMD_COMPUTER_NAME },
+	{ "computer.text", &CMD_COMPUTER_TEXT },
+	{ "computer.support", &CMD_COMPUTER_SUPPORT },
+	{ "computer.notice", &CMD_COMPUTER_NOTICE },
+	{ "computer.rdp", &CMD_COMPUTER_RDP },
+	{ "computer.ip", &CMD_COMPUTER_IP },
+	{ "computer.time", &CMD_COMPUTER_TIME },
+	{ "computer.smb1", &CMD_COMPUTER_SMB1 },
+	{ "computer.smb1.set", &CMD_COMPUTER_SMB1_SET },
+	{ "computer.restart", &CMD_COMPUTER_RESTART },
 	/* "here.": ALWAYS IN THE WINDOW'S PROCESS, NEVER THE HELPER (main.c) */
 	{ "here.uses.list", &CMD_HERE_USES_LIST },
 	{ "here.uses.delete", &CMD_HERE_USES_DELETE },

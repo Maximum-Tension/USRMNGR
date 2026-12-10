@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/01 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -790,6 +790,45 @@ html[data-maximized="1"] .edge
 #set_check_text
 {
 	margin-left: 6px;
+}
+
+/* THE COMPUTER TAB: THE SETTINGS TAB'S GROUP BOXES, MORE THAN FIT, SO NONE SHRINKS */
+.computer_page > *
+{
+	flex-shrink: 0;
+}
+
+.pc_grid
+{
+	margin: 4px 0 8px;
+}
+
+.pc_grid textarea
+{
+	     width: 100%;
+	    resize: vertical;
+	box-sizing: border-box;
+}
+
+.pc_hint
+{
+	margin: 0 0 6px;
+}
+
+.pc_buttons
+{
+	        display: flex;
+	justify-content: flex-end;
+}
+
+.computer_page .list_box
+{
+	margin: 6px 0;
+}
+
+.pc_warning
+{
+	margin-bottom: 6px;
 }
 
 /* ABOUT: THE PICTURE, ITS NAME, THEN THE SMALL PRINT, ALL IN THE MIDDLE */

@@ -418,6 +418,8 @@ function
 	render_servers();
 	render_mail();
 	render_logs();
+	render_computer(false);
+	render_smb1();
 	show_mode();
 	show_settings();
 }
@@ -2037,7 +2039,9 @@ const	log_actions = {
 	"here.server.signout": 1323, "here.credentials.add": 1324, "here.credentials.delete": 1325,
 	"here.printers.connect": 1326, "here.printers.disconnect": 1327, "here.printers.default": 1328,
 	"here.mail.save": 1329, "here.mail.delete": 1330, "logs.configure": 1331,
-	"logs.ignore": 1332
+	"logs.ignore": 1332, "computer.name": 1333, "computer.text": 1334, "computer.support": 1335,
+	"computer.notice": 1336, "computer.rdp": 1337, "computer.ip": 1338, "computer.time": 1339,
+	"computer.smb1.set": 1340, "computer.restart": 1341
 };
 
 /* WINDOWS' EVENTS: A FIXED TEXT, OR A FUNCTION OF THE EVENT'S DATA */
@@ -2211,8 +2215,8 @@ function
 				who: log_by(row.entry && row.entry.by),
 				from: (row.entry && row.entry.pc) || "",
 				text: log_actions[row.entry && row.entry.cmd] ? lang_text(log_actions[row.entry.cmd]) : String(row.entry && row.entry.cmd),
-				where: what.path || what.name || what.share || what.remote || what.server || what.target || what.computer || what.email || what.host || what.driver || "",
-				warning: /delete|signout/.test(String(row.entry && row.entry.cmd)),
+				where: what.path || what.name || what.share || what.remote || what.server || what.target || what.computer || what.email || what.host || what.driver || what.zone || "",
+				warning: /delete|signout|restart|smb1/.test(String(row.entry && row.entry.cmd)),
 				source: "USRMNGR"
 			}
 		);
@@ -2837,6 +2841,547 @@ function
 	by_id("logs_csv").addEventListener("click", save_logs_csv);
 	by_id("logs_ignore").addEventListener("click", ignore_log_dialog);
 	by_id("logs_settings").addEventListener("click", logs_settings_dialog);
+}
+
+/* THIS COMPUTER (MODULES/COMPUTER.H) */
+
+var		pc_info = null;
+var		pc_smb1 = null;
+var		pc_smb1_timer = 0;
+var		selected_adapter = null; /* ITS id */
+
+async function
+	load_computer()
+{
+	const	res = await call("computer.info");
+
+	if (!res.ok)
+	{
+		say(res.error, true);
+		return ;
+	}
+	pc_info = res.data;
+	render_computer(true);
+	load_smb1();
+}
+
+/*
+** THE TAB FROM pc_info. fill PUTS THE SAVED VALUES IN THE BOXES TOO: NOT ON
+** A LANGUAGE CHANGE, WHICH WOULD THROW AWAY WHAT SOMEONE IS TYPING.
+*/
+function
+	render_computer(fill)
+{
+	const	name = pc_info && pc_info.name;
+	const	parts = [];
+	var		full;
+
+	if (!pc_info)
+		return ;
+
+	by_id("pc_name").value = name.dns || name.netbios;
+	full = (name.dns || name.netbios) + (name.suffix ? "." + name.suffix : "");
+	if (name.suffix)
+		parts.push(lang_text(1473, full));
+
+	if (name.domain)
+		parts.push(lang_text(1472, name.domain));
+	else if (name.workgroup)
+		parts.push(lang_text(1471, name.workgroup));
+
+	if (name.next)
+		parts.push(lang_text(1474, name.next));
+
+	by_id("pc_name_hint").textContent = parts.join(" · ");
+	if (fill)
+	{
+		by_id("pc_description").value = pc_info.description || "";
+		by_id("pc_owner").value = pc_info.owner || "";
+		by_id("pc_organization").value = pc_info.organization || "";
+		by_id("pc_manufacturer").value = pc_info.support.manufacturer || "";
+		by_id("pc_model").value = pc_info.support.model || "";
+		by_id("pc_phone").value = pc_info.support.phone || "";
+		by_id("pc_hours").value = pc_info.support.hours || "";
+		by_id("pc_url").value = pc_info.support.url || "";
+		by_id("pc_notice_caption").value = pc_info.notice.caption || "";
+		by_id("pc_notice_text").value = String(pc_info.notice.text || "").replace(/\r\n/g, "\n");
+	}
+	render_rdp();
+	render_adapters();
+	render_time(fill);
+	render_restart();
+}
+
+/* "RESTART NOW" WHEN A NEW NAME OR AN SMB1 CHANGE WAITS FOR IT */
+function
+	render_restart()
+{
+	const	reasons = [];
+
+	if (pc_info && pc_info.name.next)
+		reasons.push(lang_text(1464, pc_info.name.next));
+
+	if (pc_smb1 && pc_smb1.known && (pc_smb1.restart || pc_smb1.client.pending || pc_smb1.server.pending))
+		reasons.push(lang_text(1465));
+
+	by_id("pc_restart_text").textContent = lang_text(1400, reasons.join(", "));
+	set_hidden(by_id("pc_restart_bar"), !reasons.length);
+}
+
+function
+	render_rdp()
+{
+	const	rdp = pc_info.rdp;
+	const	blocked = rdp.policy || !rdp.can_host;
+	const	note = by_id("pc_rdp_note");
+
+	by_id("pc_rdp").checked = rdp.enabled;
+	by_id("pc_rdp").disabled = blocked;
+	by_id("pc_rdp_nla").checked = rdp.nla;
+	by_id("pc_rdp_nla").disabled = blocked || !rdp.enabled;
+	/* WINDOWS XP HAS NO NETWORK LEVEL AUTHENTICATION */
+	set_hidden(by_id("pc_rdp_nla_row"), pc_info.version < 600);
+	by_id("pc_rdp_hint").textContent = lang_text(1424, rdp.port);
+	note.textContent = rdp.policy ? lang_text(1478) : (!rdp.can_host ? lang_text(1477) : "");
+	set_hidden(note, !blocked);
+}
+
+async function
+	change_rdp()
+{
+	const	enabled = by_id("pc_rdp").checked;
+	const	res = await run("computer.rdp", { enabled: enabled, nla: by_id("pc_rdp_nla").checked }, lang_text(1475));
+
+	if (res.ok && enabled && res.data && res.data.firewall === false)
+		await message_box(lang_text(1421), lang_text(1476), "warning");
+
+	await load_computer();
+}
+
+function
+	find_adapter(id)
+{
+	return ((pc_info && pc_info.adapters.find(
+		function(adapter)
+		{
+			return (adapter.id === id);
+		}
+	)) || null);
+}
+
+function
+	render_adapters()
+{
+	const	body = by_id("pc_adapters_body");
+
+	clear(body);
+	if (!pc_info.adapters.length)
+		empty_row(body, 6, 1479);
+
+	pc_info.adapters.forEach(
+		function(adapter)
+		{
+			const	row = list_row(
+				body,
+				[
+					adapter.name,
+					adapter.up === null ? "" : lang_text(adapter.up ? 1432 : 1433),
+					adapter.addresses.map(
+						function(item)
+						{
+							return (item.address);
+						}
+					).join(", "),
+					adapter.gateways.join(", "),
+					adapter.dns.join(", "),
+					lang_text(adapter.dhcp ? 1434 : 1435)
+				],
+				selected_adapter === adapter.id,
+				function()
+				{
+					selected_adapter = adapter.id;
+					render_adapters();
+				},
+				function()
+				{
+					selected_adapter = adapter.id;
+					ip_dialog();
+				}
+			);
+
+			row.title = adapter.description + (adapter.mac ? " (" + adapter.mac + ")" : "");
+		}
+	);
+	by_id("pc_ip_change").disabled = !find_adapter(selected_adapter);
+}
+
+/* AN IPV4 ADDRESS AS ONE NUMBER, OR -1 */
+function
+	ipv4_number(text)
+{
+	const	parts = String(text || "").trim().split(".");
+	var		value = 0;
+	var		index;
+
+	if (parts.length !== 4)
+		return (-1);
+
+	for (index = 0; index < 4; index++)
+	{
+		if (!/^\d{1,3}$/.test(parts[index]) || Number(parts[index]) > 255)
+			return (-1);
+
+		value = value * 256 + Number(parts[index]);
+	}
+	return (value);
+}
+
+/* THE ADDRESS AND THE GATEWAY: THE SAME NETWORK, NOT THE SAME NUMBER */
+function
+	same_network(address, mask, gateway)
+{
+	const	a = ipv4_number(address);
+	const	m = ipv4_number(mask);
+	const	g = ipv4_number(gateway);
+
+	if (a < 0 || m < 0 || g < 0 || a === g)
+		return (false);
+
+	return (((a & m) >>> 0) === ((g & m) >>> 0));
+}
+
+async function
+	ip_dialog()
+{
+	const	adapter = find_adapter(selected_adapter);
+	const	first = (adapter && adapter.addresses[0]) || { address: "", mask: "" };
+	var		parts = {};
+
+	if (!adapter)
+		return ;
+
+	await dialog(
+		lang_text(1436, adapter.name),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+			const	dns_grid = make("div", "form_grid");
+			const	update = function()
+			{
+				const	fixed = parts.fixed.checked;
+
+				parts.address.disabled = !fixed;
+				parts.mask.disabled = !fixed;
+				parts.gateway.disabled = !fixed;
+				/* A FIXED ADDRESS HAS NO DHCP TO GIVE IT DNS SERVERS */
+				if (fixed)
+					parts.dns_fixed.checked = true;
+
+				parts.dns_auto.disabled = fixed;
+				parts.dns1.disabled = !parts.dns_fixed.checked;
+				parts.dns2.disabled = !parts.dns_fixed.checked;
+			};
+
+			parts.auto = radio_input(body, "dlg_ip_mode", "dlg_ip_auto", lang_text(1437), adapter.dhcp);
+			parts.fixed = radio_input(body, "dlg_ip_mode", "dlg_ip_fixed", lang_text(1438), !adapter.dhcp);
+			body.appendChild(grid);
+			parts.address = field(grid, lang_text(1445), text_input("dlg_ip_address", first.address));
+			parts.mask = field(grid, lang_text(1439), text_input("dlg_ip_mask", first.mask || "255.255.255.0"));
+			parts.gateway = field(grid, lang_text(1440), text_input("dlg_ip_gateway", adapter.gateways[0] || ""));
+			parts.dns_auto = radio_input(body, "dlg_dns_mode", "dlg_dns_auto", lang_text(1441), adapter.dns_auto);
+			parts.dns_fixed = radio_input(body, "dlg_dns_mode", "dlg_dns_fixed", lang_text(1442), !adapter.dns_auto);
+			body.appendChild(dns_grid);
+			parts.dns1 = field(dns_grid, lang_text(1443), text_input("dlg_ip_dns1", adapter.dns[0] || ""));
+			parts.dns2 = field(dns_grid, lang_text(1444), text_input("dlg_ip_dns2", adapter.dns[1] || ""));
+			body.appendChild(make("p", "hint", lang_text(1481)));
+			[parts.auto, parts.fixed, parts.dns_auto, parts.dns_fixed].forEach(
+				function(radio)
+				{
+					radio.addEventListener("change", update);
+				}
+			);
+			update();
+		},
+		[
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	fixed = parts.fixed.checked;
+			const	dns = [parts.dns1.value.trim(), parts.dns2.value.trim()];
+
+			if (fixed && parts.gateway.value.trim() && !same_network(parts.address.value, parts.mask.value, parts.gateway.value))
+			{
+				await message_box(lang_text(1436, adapter.name), lang_text(1480), "warning");
+				return (false);
+			}
+			return ((await run(
+				"computer.ip",
+				{
+					id: adapter.id,
+					name: adapter.name,
+					dhcp: !fixed,
+					address: parts.address.value.trim(),
+					mask: parts.mask.value.trim(),
+					gateway: parts.gateway.value.trim(),
+					dns_auto: !parts.dns_fixed.checked,
+					dns: dns
+				},
+				lang_text(1446, adapter.name)
+			)).ok);
+		}
+	);
+	await load_computer();
+}
+
+function
+	render_time(fill)
+{
+	const	time = pc_info.time;
+	const	select = by_id("pc_zone");
+	const	domain = /^nt5ds$/i.test(time.sync || "");
+
+	if (fill)
+	{
+		clear(select);
+		time.zones.slice().sort(
+			function(a, b)
+			{
+				return (b.bias - a.bias || a.name.localeCompare(b.name));
+			}
+		).forEach(
+			function(zone)
+			{
+				const	option = make("option", "", zone.name);
+
+				option.value = zone.id;
+				select.appendChild(option);
+			}
+		);
+		select.value = time.zone;
+		by_id("pc_zone_auto").checked = !!time.auto;
+		by_id("pc_time_server").value = time.server || "";
+	}
+	set_hidden(by_id("pc_zone_auto_row"), time.auto === null);
+	select.disabled = time.auto !== null && by_id("pc_zone_auto").checked;
+	by_id("pc_time_server").disabled = domain;
+	set_hidden(by_id("pc_time_domain"), !domain);
+}
+
+/* WHAT CHANGED IN THE TIME BOX: THE AUTOMATIC ZONE, THE ZONE, THE SERVER */
+async function
+	save_time()
+{
+	const	time = pc_info.time;
+	const	auto = by_id("pc_zone_auto").checked;
+	const	server = by_id("pc_time_server").value.trim().replace(/\s+/g, " ");
+	const	args = {};
+	var		changed = false;
+
+	if (time.auto !== null && auto !== !!time.auto)
+	{
+		args.auto = auto;
+		changed = true;
+	}
+	if ((time.auto === null || !auto) && by_id("pc_zone").value && by_id("pc_zone").value !== time.zone)
+	{
+		args.zone = by_id("pc_zone").value;
+		changed = true;
+	}
+	if (!by_id("pc_time_server").disabled && server !== time.server)
+	{
+		args.server = server;
+		changed = true;
+	}
+	if (changed)
+		await run("computer.time", args, lang_text(1475));
+
+	await load_computer();
+}
+
+async function
+	rename_dialog()
+{
+	var		input;
+
+	await dialog(
+		lang_text(1467),
+		function(body)
+		{
+			const	grid = make("div", "form_grid");
+
+			body.appendChild(grid);
+			input = field(grid, lang_text(1468), text_input("dlg_pc_name", pc_info.name.next || pc_info.name.dns || pc_info.name.netbios));
+			input.maxLength = 15;
+			body.appendChild(make("p", "hint", lang_text(1469)));
+		},
+		[
+			{ text: lang_text(12), value: true, is_default: true },
+			{ text: lang_text(13), value: null }
+		],
+		async function()
+		{
+			const	name = input.value.trim();
+
+			if (name === (pc_info.name.next || pc_info.name.dns))
+				return (true);
+
+			return ((await run("computer.name", { name: name }, lang_text(1470, name))).ok);
+		}
+	);
+	await load_computer();
+}
+
+async function
+	restart_computer()
+{
+	if (await confirm_box(lang_text(0), lang_text(1466), lang_text(1401)))
+		await run("computer.restart", {});
+}
+
+/* SMB1: READ AND CHANGED IN THE HELPER'S OWN THREAD, SO IT IS ASKED AGAIN */
+async function
+	load_smb1()
+{
+	const	res = await call("computer.smb1");
+
+	clearTimeout(pc_smb1_timer);
+	pc_smb1_timer = 0;
+	if (!res.ok)
+		pc_smb1 = { known: false, running: false, error: res.error };
+	else
+		pc_smb1 = res.data;
+	render_smb1();
+	render_restart();
+	if (pc_smb1.running)
+		pc_smb1_timer = setTimeout(load_smb1, 1500);
+}
+
+function
+	render_smb1()
+{
+	const	server = by_id("pc_smb1_server");
+	const	client = by_id("pc_smb1_client");
+	const	status = by_id("pc_smb1_status");
+	const	data = pc_smb1;
+	var		text = "";
+
+	if (!data || (!data.known && !data.error))
+	{
+		server.disabled = true;
+		client.disabled = true;
+		status.textContent = lang_text(1457);
+		status.classList.remove("error_text");
+		return ;
+	}
+	if (data.known)
+	{
+		server.checked = data.server.on;
+		client.checked = data.client.on;
+	}
+	server.disabled = !data.known || data.running || data.mode === "only";
+	client.disabled = server.disabled;
+	if (data.error)
+		text = data.error;
+	else if (data.running)
+		text = lang_text(1458);
+	else if (data.mode === "only")
+		text = lang_text(1460);
+	else if (data.restart || data.client.pending || data.server.pending)
+		text = lang_text(1459);
+	else if (data.mode === "single")
+		text = lang_text(1461);
+	status.textContent = text;
+	status.classList.toggle("error_text", !!data.error);
+}
+
+/* ONE SIDE OF SMB1; TURNING IT ON ASKS FIRST */
+async function
+	change_smb1(side, box)
+{
+	const	args = {};
+
+	if (box.checked && !(await confirm_box(lang_text(1453), lang_text(1462), lang_text(1463))))
+	{
+		box.checked = false;
+		return ;
+	}
+	args[side] = box.checked;
+	box.disabled = true;
+	if ((await run("computer.smb1.set", args)).ok && pc_smb1)
+		pc_smb1.running = true;
+
+	render_smb1();
+	await load_smb1();
+}
+
+function
+	computer_start()
+{
+	by_id("pc_rename").addEventListener("click", rename_dialog);
+	by_id("pc_restart").addEventListener("click", restart_computer);
+	by_id("pc_refresh").addEventListener("click", load_computer);
+	by_id("pc_ip_change").addEventListener("click", ip_dialog);
+	by_id("pc_rdp").addEventListener("change", change_rdp);
+	by_id("pc_rdp_nla").addEventListener("change", change_rdp);
+	by_id("pc_time_save").addEventListener("click", save_time);
+	by_id("pc_zone_auto").addEventListener(
+		"change",
+		function()
+		{
+			if (pc_info)
+				render_time(false);
+		}
+	);
+	by_id("pc_text_save").addEventListener(
+		"click",
+		async function()
+		{
+			await run("computer.text", { description: by_id("pc_description").value.trim(), owner: by_id("pc_owner").value.trim(), organization: by_id("pc_organization").value.trim() }, lang_text(1475));
+			await load_computer();
+		}
+	);
+	by_id("pc_support_save").addEventListener(
+		"click",
+		async function()
+		{
+			await run(
+				"computer.support",
+				{
+					manufacturer: by_id("pc_manufacturer").value.trim(),
+					model: by_id("pc_model").value.trim(),
+					phone: by_id("pc_phone").value.trim(),
+					hours: by_id("pc_hours").value.trim(),
+					url: by_id("pc_url").value.trim()
+				},
+				lang_text(1475)
+			);
+			await load_computer();
+		}
+	);
+	by_id("pc_notice_save").addEventListener(
+		"click",
+		async function()
+		{
+			await run("computer.notice", { caption: by_id("pc_notice_caption").value.trim(), text: by_id("pc_notice_text").value.trim().replace(/\r?\n/g, "\r\n") }, lang_text(1475));
+			await load_computer();
+		}
+	);
+	by_id("pc_smb1_server").addEventListener(
+		"change",
+		function()
+		{
+			change_smb1("smb1_server", by_id("pc_smb1_server"));
+		}
+	);
+	by_id("pc_smb1_client").addEventListener(
+		"change",
+		function()
+		{
+			change_smb1("smb1_client", by_id("pc_smb1_client"));
+		}
+	);
 }
 
 /* SETTINGS AND ABOUT */
@@ -3685,6 +4230,8 @@ function
 		load_mail();
 	else if (panel_id === "tab_logs")
 		load_logs(false);
+	else if (panel_id === "tab_computer")
+		load_computer();
 }
 
 function
@@ -5160,6 +5707,7 @@ async function
 	servers_start();
 	mail_start();
 	logs_start();
+	computer_start();
 	drop_start();
 	keys_start();
 	selection_guard_start();

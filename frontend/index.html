@@ -75,6 +75,7 @@
      <button type="button" role="tab" aria-controls="tab_servers" data-lang="42">Outgoing Devices</button>
      <button type="button" role="tab" aria-controls="tab_mail" data-lang="43">Mail</button>
      <button type="button" role="tab" aria-controls="tab_logs" data-lang="44">Logs</button>
+     <button type="button" role="tab" aria-controls="tab_computer" data-lang="45">Computer</button>
      <button type="button" role="tab" aria-controls="tab_settings" data-lang="4">Settings</button>
      <button type="button" role="tab" aria-controls="tab_about" data-lang="5">About</button>
     </menu>
@@ -327,6 +328,132 @@
       <p class="hint" id="logs_count"></p>
       <button type="button" id="logs_more" data-lang="1117" hidden>Show older</button>
      </div>
+    </article>
+
+    <!-- THIS COMPUTER: NAME, SUPPORT INFORMATION, SIGN-IN NOTICE, REMOTE DESKTOP, IP, TIME, SMB1 (MODULES/COMPUTER.H) -->
+    <article role="tabpanel" id="tab_computer" class="tab_page settings_page computer_page" hidden>
+     <div class="info_bar" id="pc_restart_bar" hidden>
+      <span class="info_icon" aria-hidden="true"></span>
+      <span id="pc_restart_text"></span>
+      <button type="button" id="pc_restart" data-lang="1401">Restart now</button>
+     </div>
+     <fieldset>
+      <legend data-lang="1402">This computer</legend>
+      <div class="form_grid pc_grid">
+       <label for="pc_name" data-lang="1403">Computer name:</label>
+       <div class="field_with_button">
+        <input type="text" id="pc_name" readonly/>
+        <button type="button" id="pc_rename" data-lang="1404">Change…</button>
+       </div>
+       <label for="pc_description" data-lang="1405">Description:</label>
+       <input type="text" id="pc_description" maxlength="256"/>
+       <label for="pc_owner" data-lang="1406">Registered owner:</label>
+       <input type="text" id="pc_owner" maxlength="256"/>
+       <label for="pc_organization" data-lang="1407">Organization:</label>
+       <input type="text" id="pc_organization" maxlength="256"/>
+      </div>
+      <p class="hint pc_hint" id="pc_name_hint"></p>
+      <p class="hint pc_hint" data-lang="1408">Other computers show the description next to this one's name. The owner and organization show in "About Windows" (winver).</p>
+      <div class="pc_buttons">
+       <button type="button" id="pc_text_save" data-lang="1409">Save</button>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1410">Support information</legend>
+      <div class="form_grid pc_grid">
+       <label for="pc_manufacturer" data-lang="1411">Company:</label>
+       <input type="text" id="pc_manufacturer" maxlength="256"/>
+       <label for="pc_model" data-lang="1412">Model:</label>
+       <input type="text" id="pc_model" maxlength="256"/>
+       <label for="pc_phone" data-lang="1413">Phone:</label>
+       <input type="text" id="pc_phone" maxlength="256"/>
+       <label for="pc_hours" data-lang="1414">Hours:</label>
+       <input type="text" id="pc_hours" maxlength="256"/>
+       <label for="pc_url" data-lang="1415">Website:</label>
+       <input type="text" id="pc_url" maxlength="256"/>
+      </div>
+      <p class="hint pc_hint" data-lang="1416">Shown under Support in Settings › System › About, and in Control Panel › System on older Windows, so people know whom to call. An empty box is taken out.</p>
+      <div class="pc_buttons">
+       <button type="button" id="pc_support_save" data-lang="1409">Save</button>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1417">Notice before sign-in</legend>
+      <div class="form_grid pc_grid">
+       <label for="pc_notice_caption" data-lang="1418">Title:</label>
+       <input type="text" id="pc_notice_caption" maxlength="256"/>
+       <label for="pc_notice_text" data-lang="1419">Text:</label>
+       <textarea id="pc_notice_text" rows="4" maxlength="1000"></textarea>
+      </div>
+      <p class="hint pc_hint" data-lang="1420">Shown before anyone signs in to this computer, at the screen or with Remote Desktop: they press OK to go on. Both empty: no notice.</p>
+      <div class="pc_buttons">
+       <button type="button" id="pc_notice_save" data-lang="1409">Save</button>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1421">Remote Desktop</legend>
+      <div class="field-row">
+       <input type="checkbox" id="pc_rdp"/>
+       <label for="pc_rdp" data-lang="1422">Allow Remote Desktop connections to this computer</label>
+      </div>
+      <div class="field-row" id="pc_rdp_nla_row">
+       <input type="checkbox" id="pc_rdp_nla"/>
+       <label for="pc_rdp_nla" data-lang="1423">Only from computers with Network Level Authentication (safer)</label>
+      </div>
+      <p class="hint setting_hint" id="pc_rdp_hint"></p>
+      <p class="hint setting_hint error_text" id="pc_rdp_note" hidden></p>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1425">IP settings</legend>
+      <div class="toolbar">
+       <button type="button" id="pc_ip_change" data-lang="1404" disabled>Change…</button>
+       <span class="spacer"></span>
+       <button type="button" id="pc_refresh" data-lang="31">Refresh</button>
+      </div>
+      <div class="list_box small_list has-scrollbar">
+       <table class="list_table" id="pc_adapters_table">
+        <thead>
+         <tr><th data-lang="1426">Connection</th><th data-lang="107">Status</th><th data-lang="1427">IP address</th><th data-lang="1428">Gateway</th><th data-lang="1429">DNS servers</th><th data-lang="1430">Address</th></tr>
+        </thead>
+        <tbody id="pc_adapters_body"></tbody>
+       </table>
+      </div>
+      <p class="hint pc_hint" data-lang="1431">Double-click a connection to change it. It drops for a moment while it changes; over Remote Desktop, a wrong address cuts you off.</p>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1447">Time</legend>
+      <div class="field-row" id="pc_zone_auto_row">
+       <input type="checkbox" id="pc_zone_auto"/>
+       <label for="pc_zone_auto" data-lang="1448">Set the time zone automatically</label>
+      </div>
+      <div class="form_grid pc_grid">
+       <label for="pc_zone" data-lang="1449">Time zone:</label>
+       <select id="pc_zone"></select>
+       <label for="pc_time_server" data-lang="1450">Time server:</label>
+       <input type="text" id="pc_time_server" maxlength="400"/>
+      </div>
+      <p class="hint pc_hint" data-lang="1451">The time zone only moves the clock by whole hours. The time itself comes from the time server, which the time zone does not change. For more than one server, put spaces between them.</p>
+      <p class="hint pc_hint" id="pc_time_domain" data-lang="1452" hidden>This computer takes its time from the domain.</p>
+      <div class="pc_buttons">
+       <button type="button" id="pc_time_save" data-lang="1409">Save</button>
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend data-lang="1453">Old devices (SMB1)</legend>
+      <div class="info_bar pc_warning">
+       <span class="info_icon" aria-hidden="true"></span>
+       <span data-lang="1454">SMB1 is the old file sharing protocol that WannaCry spread through. Turn it on only for a device that can do nothing newer (an old copier, Windows XP or 2000), and off again when that device is gone.</span>
+      </div>
+      <div class="field-row">
+       <input type="checkbox" id="pc_smb1_server"/>
+       <label for="pc_smb1_server" data-lang="1455">Let old devices use this computer's shared folders (SMB1 server)</label>
+      </div>
+      <div class="field-row">
+       <input type="checkbox" id="pc_smb1_client"/>
+       <label for="pc_smb1_client" data-lang="1456">Let this computer open old devices' shared folders (SMB1 client)</label>
+      </div>
+      <p class="hint setting_hint" id="pc_smb1_status"></p>
+     </fieldset>
     </article>
 
     <!-- SETTINGS (KEPT IN THE REGISTRY BY MODULES/SETTINGS.H) -->

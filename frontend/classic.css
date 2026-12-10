@@ -1107,6 +1107,62 @@ legend
 	margin-left: 6px;
 }
 
+/* THE COMPUTER TAB: GROUP BOXES AS SETTINGS, MORE THAN FIT, SO NONE SHRINKS */
+.computer_page > *
+{
+	      flex-shrink: 0;
+	-ms-flex-negative: 0;
+}
+
+.pc_grid
+{
+	margin: 4px 0 6px;
+}
+
+.form_grid textarea
+{
+	 font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
+	width: 64%;
+}
+
+/* A WHOLE PAGE IS WIDER THAN A DIALOG: A NARROWER COLUMN OF LABELS */
+.pc_grid > *
+{
+	margin-left: 22%;
+}
+
+.pc_grid > label
+{
+	width: 21%;
+}
+
+.pc_grid input[type=text],
+.pc_grid select,
+.pc_grid textarea
+{
+	width: 78%;
+}
+
+.pc_grid .field_with_button input[type=text]
+{
+	width: auto;
+}
+
+.pc_hint
+{
+	margin: 0 0 6px;
+}
+
+.pc_buttons
+{
+	text-align: right;
+}
+
+.computer_page .list_box
+{
+	margin: 6px 0;
+}
+
 /* ABOUT */
 .about_page
 {

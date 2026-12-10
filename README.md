@@ -2,7 +2,7 @@
  <img src="https://raw.githubusercontent.com/Maximum-Tension/USRMNGR/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
 </p>
 
-**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions, network shares, printers, network connections, mail accounts and who-did-what logs, in one small exe built on **webview-c**.
+**USRMNGR (User Manager)** is a Windows 7 style manager for local Windows accounts: users, NTFS permissions, network shares, printers, network connections, mail accounts, who-did-what logs and the computer itself (name, IP settings, Remote Desktop, time, SMB1), in one small exe built on **webview-c**.
 
 Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Settings and Advanced Sharing, and Home editions do not even have the first one. I had a `.bat` that created a share user. This replaces it with a window: drag a folder in, drag a user onto it, done.
 
@@ -25,6 +25,7 @@ Windows spreads this over `lusrmgr.msc`, the Security tab, Advanced Security Set
   - [Outgoing Devices](#outgoing-devices)
   - [Mail](#mail)
   - [Logs](#logs)
+  - [Computer](#computer)
   - [Settings](#settings)
 - [How It Works](#how-it-works)
   - [Without WebView2](#without-webview2)
@@ -183,6 +184,28 @@ Filter by period, by kind or by a name, file or computer. **Save as CSV** opens 
 
 > **Windows copies the audit entry down to every file of a shared folder, which takes a while in a big one.** USRMNGR does it in the background: the Logs page shows how many files are done, with a **Stop** button, and you can close USRMNGR meanwhile (its administrator helper finishes the job, then exits). Apply with nothing changed does not go through the files again.
 
+## Computer
+
+The computer itself, in group boxes like the Settings tab:
+
+| Part                  | What it changes                                                                                       | Restart       |
+| --------------------- | ----------------------------------------------------------------------------------------------------- | ------------- |
+| This computer         | The name, the description other computers show next to it, the registered owner and organization      | The name only |
+| Support information   | Company, model, phone, hours and website, under **Support** in Settings › System › About              | No            |
+| Notice before sign-in | A title and a text everyone presses OK on before signing in, at the screen or with Remote Desktop     | No            |
+| Remote Desktop        | On or off, Network Level Authentication, and Windows' own firewall group with it                      | No            |
+| IP settings           | Each network adapter: DHCP or a fixed address, mask, gateway, and its DNS servers                     | No            |
+| Time                  | The time zone (or Windows picking it itself) and the time server                                      | No            |
+| Old devices (SMB1)    | SMB1 for old copiers and Windows XP/2000 machines: old devices connecting here, and this PC to them   | Yes           |
+
+**The computer name is for the network, not the internet.** The internet only sees the router's public address. The name is what the other computers on the network see and connect by. A computer in a domain is renamed in System Properties, so the domain renames its account too.
+
+**SMB1 is how WannaCry spread.** Turn on only the side a device needs, and off again when the device is gone. Windows 10 and 11 add and remove it as a Windows feature with DISM, which can take minutes: it runs in the background and the tab shows when it is done. Turning it on also stops Windows from removing it after 15 days unused. Vista and 7 use a registry value and a driver instead, and Windows XP shares only with SMB1.
+
+**The time zone does not change the time server.** The zone only moves the clock by whole hours; the time itself comes from the time server. A computer in a domain takes its time from the domain.
+
+The IP settings are changed with `netsh`, so Windows keeps them after a restart. **Restart now** shows when a change waits for a restart, and closes the open programs the way the Start menu does.
+
 ## Settings
 
 | Setting                      | Notes                                                          |
@@ -255,6 +278,7 @@ USRMNGR.exe -classic -debug
 | `MODULES/PRINTERS.H`       | Printers, drivers and the fixes for older Windows                     |
 | `MODULES/MAIL.H`           | Mail accounts of Outlook, Windows Live Mail and Thunderbird           |
 | `MODULES/LOGS.H`           | USRMNGR's own log, Windows' auditing and the Security log             |
+| `MODULES/COMPUTER.H`       | The computer tab: name, support, notice, RDP, IP, time and SMB1       |
 | `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
 | `frontend/classic.css`     | The Windows 2000 look of the Internet Explorer window                 |
 | `frontend/classic/`        | Its Windows 98 icons, built into `classic.css` as data URLs           |

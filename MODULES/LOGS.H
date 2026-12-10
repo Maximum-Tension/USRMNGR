@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -910,6 +910,8 @@ static int
 								   "logs.settings",
 								   "logs.add",
 								   "logs.export",
+								   "computer.info",
+								   "computer.smb1",
 								   NULL };
 	size_t	LENGTH;
 	int		INDEX;
@@ -934,12 +936,15 @@ static void
 	LOCALFUNCTION__LOGS_WHAT(S_JSON *JSON, wv_value *ARGS)
 {
 	static const char *KEYS[] = {
-		"name",       "full_name", "path",    "share",   "server", "remote",
-		"target",     "computer",  "user",    "email",   "app",    "host",
-		"queue",      "driver",    "local",   "folder",  "id",     "what",
-		"how",        "rights",    "sid",     "account", "kind",   "in_server",
-		"out_server", "inf",       "enabled", "admin",   "files",  "value",
-		"remove",     NULL
+		"name",        "full_name",   "path",     "share",        "server",
+		"remote",      "target",      "computer", "user",         "email",
+		"app",         "host",        "queue",    "driver",       "local",
+		"folder",      "id",          "what",     "how",          "rights",
+		"sid",         "account",     "kind",     "in_server",    "out_server",
+		"inf",         "enabled",     "admin",    "files",        "value",
+		"remove",      "description", "owner",    "organization", "caption",
+		"nla",         "dhcp",        "address",  "zone",         "smb1_client",
+		"smb1_server", NULL
 	};
 	wv_value	*VALUE;
 	char		TEXT[256];
