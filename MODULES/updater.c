@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - GPL-3.0   :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - GPL-3.0   :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -75,12 +75,15 @@
  * #define WS_SYSMENU
  * #define WS_VISIBLE
  * typedef	DWORD;
+ * typedef	FILETIME;
  * typedef	HANDLE;
  * typedef	HDC;
  * typedef	HFONT;
  * typedef	HGDIOBJ;
  * typedef	HINSTANCE;
  * typedef	HWND;
+ * typedef	IMAGE_DOS_HEADER;
+ * typedef	IMAGE_NT_HEADERS;
  * typedef	LONG;
  * typedef	LONG_PTR;
  * typedef	LRESULT;
@@ -90,6 +93,7 @@
  * typedef	PROCESS_INFORMATION;
  * typedef	RECT;
  * typedef	STARTUPINFOW;
+ * typedef	SYSTEMTIME;
  * typedef	UINT_PTR;
  * typedef	WCHAR;
  * typedef	WIN32_FIND_DATAW;
@@ -160,10 +164,12 @@
  * HDC		GetDC(HWND);
  * int		GetDeviceCaps(HDC, int);
  * DWORD	GetFileAttributesW(LPCWSTR);
+ * BOOL		GetFileTime(HANDLE, LPFILETIME, LPFILETIME, LPFILETIME);
  * DWORD	GetLastError(void);
  * DWORD	GetModuleFileNameW(HMODULE, LPWSTR, DWORD);
  * HMODULE	GetModuleHandleW(LPCWSTR);
  * DWORD	GetSysColor(int);
+ * void		GetSystemTimeAsFileTime(LPFILETIME);
  * HBRUSH	GetSysColorBrush(int);
  * DWORD	GetTempPathW(DWORD, LPWSTR);
  * DWORD	GetTickCount(void);
@@ -199,6 +205,7 @@
  * BOOL		ShowWindow(HWND, int);
  * void		Sleep(DWORD);
  * BOOL		SystemParametersInfoW(UINT, UINT, PVOID, UINT);
+ * BOOL		SystemTimeToFileTime(const SYSTEMTIME *, LPFILETIME);
  * BOOL		TranslateMessage(const MSG *);
  * BOOL		WriteFile(HANDLE, LPCVOID, DWORD, LPDWORD, LPOVERLAPPED);
  */
@@ -299,6 +306,7 @@
 #include <stdio.h>
 /******* """""""""
  * int	snprintf(char *, size_t, const char *, ...);
+ * int	sscanf(const char *, const char *, ...);
  * int	swprintf(wchar_t *, size_t, const wchar_t *, ...);
  */
 #include <stdlib.h>
@@ -756,12 +764,12 @@ static void
 }
 
 /*
-# "20.26.11.20-MK1151" -> 1 WHEN ITS DATE IS THE SAME AS UPDATER_VERSION OR
-# NEWER. ONLY THE FIRST FOUR NUMBERS COUNT; WHAT COMES AFTER THEM (LIKE
-# "-MK1151") CAN BE ANYTHING. SAME DAY RELEASES ARE TOLD APART BY SHA-256.
+# "20.26.11.20-MK1151" AGAINST UPDATER_VERSION: 1 = ITS DATE IS NEWER, 0 =
+# THE SAME DAY, -1 = OLDER. ONLY THE FIRST FOUR NUMBERS COUNT; WHAT COMES
+# AFTER THEM (LIKE "-MK1151") CAN BE ANYTHING.
 */
 static int
-	NOT_OLDER(const char *TAG)
+	DATE_ORDER(const char *TAG)
 {
 	int	MINE[4];
 	int	THEIRS[4];
@@ -772,9 +780,105 @@ static int
 
 	for (I = 0; I < 4; ++I)
 		if (THEIRS[I] != MINE[I])
-			return (THEIRS[I] > MINE[I]);
+		{
+			if (THEIRS[I] > MINE[I])
+				return (1);
 
-	return (1);
+			return (-1);
+		}
+
+	return (0);
+}
+
+/* A FILETIME AS ONE NUMBER: 100 NANOSECONDS SINCE 1601, UTC */
+static unsigned long long
+	FILETIME_NUMBER(const FILETIME *TIME)
+{
+	return (((unsigned long long)TIME->dwHighDateTime << 32) |
+		TIME->dwLowDateTime);
+}
+
+/* GITHUB'S "2026-12-14T06:06:28Z" AS A FILETIME NUMBER. 0 = NOT A TIME */
+static unsigned long long
+	GITHUB_TIME(const char *TEXT)
+{
+	SYSTEMTIME	ST;
+	FILETIME	FT;
+	int			PART[6];
+
+	if (
+		sscanf(
+			TEXT,
+			"%4d-%2d-%2dT%2d:%2d:%2d",
+			&PART[0],
+			&PART[1],
+			&PART[2],
+			&PART[3],
+			&PART[4],
+			&PART[5]
+		) != 6
+	)
+		return (0);
+
+	memset(&ST, 0, sizeof(ST));
+	ST.wYear = (WORD)PART[0];
+	ST.wMonth = (WORD)PART[1];
+	ST.wDay = (WORD)PART[2];
+	ST.wHour = (WORD)PART[3];
+	ST.wMinute = (WORD)PART[4];
+	ST.wSecond = (WORD)PART[5];
+
+	if (!SystemTimeToFileTime(&ST, &FT))
+		return (0);
+
+	return (FILETIME_NUMBER(&FT));
+}
+
+/*
+# WHEN THIS EXE WAS BUILT, AS A FILETIME NUMBER: THE LINKER'S STAMP IN ITS
+# OWN HEADER. A BUILD WITHOUT ONE (0, OR LATER THAN NOW) GIVES THE FILE'S
+# LAST WRITE INSTEAD, WHICH FOR A DOWNLOADED UPDATE IS WHEN IT CAME.
+*/
+static unsigned long long
+	BUILT_AT(const WCHAR *EXE)
+{
+	const IMAGE_DOS_HEADER	*DOS;
+	const IMAGE_NT_HEADERS	*NT;
+	FILETIME				NOW;
+	FILETIME				WRITTEN;
+	HANDLE					FILE_HANDLE;
+	unsigned long long		STAMP;
+
+	GetSystemTimeAsFileTime(&NOW);
+	DOS = (const IMAGE_DOS_HEADER *)GetModuleHandleW(NULL);
+	NT = (const IMAGE_NT_HEADERS *)((const BYTE *)DOS + DOS->e_lfanew);
+	/* SECONDS SINCE 1970 -> 100 NANOSECONDS SINCE 1601 */
+	STAMP = ((unsigned long long)NT->FileHeader.TimeDateStamp +
+		11644473600ULL) * 10000000ULL;
+
+	if (NT->FileHeader.TimeDateStamp && STAMP <= FILETIME_NUMBER(&NOW))
+		return (STAMP);
+
+	FILE_HANDLE = CreateFileW(
+		EXE,
+		GENERIC_READ,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		0,
+		NULL
+	);
+
+	if (FILE_HANDLE == INVALID_HANDLE_VALUE)
+		return (0);
+
+	STAMP = 0;
+
+	if (GetFileTime(FILE_HANDLE, NULL, NULL, &WRITTEN))
+		STAMP = FILETIME_NUMBER(&WRITTEN);
+
+	CloseHandle(FILE_HANDLE);
+	return (STAMP);
 }
 /*   /\   #==========================================================#   /\   */
 /*  //\\  |                   READING THE RELEASE                    |  //\\  */
@@ -1149,9 +1253,11 @@ static int
 /*   \/   #==========================================================#   \/   */
 /*
 # THE LATEST RELEASE. 1 = UPDATE: ITS UPDATER_ASSET HAS ANOTHER SHA-256 THAN
-# RUNNING EXE, AND ITS DATE IS NOT OLDER. 0 = NOTHING TO DO OR GITHUB COULD NOT
-# BE ASKED. THE RUNNING EXE IS HASHED, SO A PACKED AND SIGNED RELEASE MATCHES
-# ITS OWN DIGEST EXACTLY.
+# THE RUNNING EXE, AND IT IS NEWER: A LATER DATE, OR THE SAME DAY BUT
+# PUBLISHED AFTER THIS EXE WAS BUILT (TWO RELEASES ON ONE DAY). AN EXE BUILT
+# AFTER THE RELEASE (A TEST BUILD) KEEPS ITSELF. 0 = NOTHING TO DO OR GITHUB
+# COULD NOT BE ASKED. THE RUNNING EXE IS HASHED, SO A PACKED AND SIGNED
+# RELEASE MATCHES ITS OWN DIGEST EXACTLY.
 */
 static int
 	LATEST_RELEASE(
@@ -1163,10 +1269,13 @@ static int
 		size_t SHA_CAP
 	)
 {
-	struct S_BODY	BODY;
-	WCHAR			EXE[MAX_PATH];
-	char			MINE[80];
-	int				OK;
+	struct S_BODY		BODY;
+	WCHAR				EXE[MAX_PATH];
+	char				MINE[80];
+	char				PUBLISHED[40];
+	unsigned long long	RELEASED;
+	int					ORDER;
+	int					OK;
 
 	memset(&BODY, 0, sizeof(BODY));
 
@@ -1185,9 +1294,18 @@ static int
 		return (0);
 	}
 
+	ORDER = -1;
+	OK = JSON_STRING(BODY.DATA, "tag_name", TAG, TAG_CAP) != NULL;
+
+	if (OK)
+		ORDER = DATE_ORDER(TAG);
+
+	/* THE RELEASE'S OWN TIME COMES BEFORE ITS ASSETS IN GITHUB'S ANSWER */
+	PUBLISHED[0] = '\0';
+	JSON_STRING(BODY.DATA, "published_at", PUBLISHED, sizeof(PUBLISHED));
 	OK = (
-		JSON_STRING(BODY.DATA, "tag_name", TAG, TAG_CAP) &&
-		NOT_OLDER(TAG) &&
+		OK &&
+		ORDER >= 0 &&
 		FIND_ASSET(BODY.DATA, URL, URL_CAP, SHA, SHA_CAP)
 	);
 	free(BODY.DATA);
@@ -1199,6 +1317,12 @@ static int
 
 	if (FILE_SHA256(EXE, MINE) && _stricmp(MINE, SHA) == 0)
 		return (0); /* THIS IS ALREADY THAT EXACT FILE */
+
+	/* THE SAME DAY: ONLY A RELEASE PUBLISHED AFTER THIS EXE WAS BUILT */
+	RELEASED = GITHUB_TIME(PUBLISHED);
+
+	if (ORDER == 0 && RELEASED && RELEASED <= BUILT_AT(EXE))
+		return (0);
 
 	return (1);
 }
