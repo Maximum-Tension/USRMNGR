@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/12 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -724,7 +724,8 @@ const	lang_table = {
 		1478: "A policy controls Remote Desktop on this computer.",
 		1479: "No network adapters",
 		1480: "The IP address must be a different number from the gateway, in the same network as it.",
-		1481: "The connection drops for a moment while it changes. Over Remote Desktop, a wrong address cuts you off."
+		1481: "The connection drops for a moment while it changes. Over Remote Desktop, a wrong address cuts you off.",
+		1482: "Address conflict"
 	}, /* en */
 	"tr": {
 		  0: "Kullanıcı Yöneticisi",
@@ -1428,7 +1429,8 @@ const	lang_table = {
 		1478: "Bu bilgisayarda Uzak Masaüstü'nü bir ilke yönetiyor.",
 		1479: "Ağ bağdaştırıcısı yok",
 		1480: "IP adresi ağ geçidinden farklı bir sayı olmalı ve onunla aynı ağda olmalı.",
-		1481: "Bağlantı değişirken bir an kopar. Uzak Masaüstü ile bağlıysanız yanlış bir adres bağlantınızı keser."
+		1481: "Bağlantı değişirken bir an kopar. Uzak Masaüstü ile bağlıysanız yanlış bir adres bağlantınızı keser.",
+		1482: "Adres çakışması"
 	} /* tr */
 };
 
@@ -1572,6 +1574,12 @@ const	lang_messages = {
 		"Could not read the SMB1 setting": "SMB1 ayarı okunamadı",
 		"Windows XP shares only with SMB1: it can not be turned off": "Windows XP yalnızca SMB1 ile paylaşır: kapatılamaz",
 		"SMB1 is still being changed": "SMB1 hâlâ değiştiriliyor",
-		"Could not restart Windows": "Windows yeniden başlatılamadı"
+		"Could not restart Windows": "Windows yeniden başlatılamadı",
+		"Another device on the network already uses this address": "Ağdaki başka bir cihaz bu adresi zaten kullanıyor",
+		"The address changed, but not the gateway": "Adres değişti ama ağ geçidi değişmedi",
+		"Windows did not take the new address": "Windows yeni adresi almadı",
+		"Could not change the DNS servers": "DNS sunucuları değiştirilemedi",
+		"An old network adapter that is no longer in this computer still has this address: remove it in Device Manager (View, Show hidden devices, Network adapters): {0}": "Artık bu bilgisayarda olmayan eski bir ağ bağdaştırıcısında bu adres hâlâ kayıtlı: Aygıt Yöneticisi'nden kaldırın (Görünüm, Gizli aygıtları göster, Ağ bağdaştırıcıları): {0}",
+		"Another network adapter of this computer already has this address": "Bu bilgisayarın başka bir ağ bağdaştırıcısında bu adres zaten var"
 	} /* tr */
 };

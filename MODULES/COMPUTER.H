@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/10 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/12 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -1475,8 +1475,10 @@ static void
 	IP_ADAPTER_ADDRESSES			*NAMES;
 	IP_ADAPTER_ADDRESSES			*NAME;
 	IP_ADAPTER_DNS_SERVER_ADDRESS	*DNS;
+	IP_ADAPTER_UNICAST_ADDRESS		*ONE;
 	char							MAC[32];
 	UINT							INDEX;
+	int								CONFLICT;
 
 	LIST = LOCALFUNCTION__PC_ADAPTERS();
 	NAMES = LOCALFUNCTION__PC_ADAPTER_NAMES();
@@ -1514,6 +1516,19 @@ static void
 		else
 			JSON_NULL(REPLY);
 
+		/* AN ADDRESS WINDOWS TURNED OFF: ANOTHER DEVICE HAS IT */
+		CONFLICT = 0;
+		ONE = NULL;
+
+		if (NAME != NULL)
+			ONE = NAME->FirstUnicastAddress;
+
+		for (; ONE != NULL; ONE = ONE->Next)
+			if (ONE->DadState == IpDadStateDuplicate)
+				CONFLICT = 1;
+
+		JSON_KEY(REPLY, "duplicate");
+		JSON_BOOL(REPLY, CONFLICT);
 		MAC[0] = '\0';
 
 		for (INDEX = 0; (INDEX < ADAPTER->AddressLength) && (INDEX < 8);
@@ -1575,52 +1590,364 @@ static void
 	free(LIST);
 }
 
-/* ONE netsh LINE ("interface ip ..."); ITS OUTPUT INTO ERR WHEN IT FAILS */
-static int
-	LOCALFUNCTION__PC_NETSH(const WCHAR *ARGUMENTS, char *ERR, size_t ERR_SIZE)
+/*
+# ONE netsh LINE ("interface ip ..."): ITS EXIT CODE (0 = IT SAYS IT WORKED)
+# AND WHAT IT WROTE, AS ONE LINE IN SAID. ITS EXIT CODE IS NOT THE TRUTH:
+# "set address" PUTS THE NEW ADDRESS ON, THEN FAILS WITH "The object already
+# exists" WHEN WINDOWS STILL HAS A ROUTE TO THE SAME GATEWAY. THE CALLER
+# LOOKS AT WHAT WINDOWS DID (LOCALFUNCTION__PC_ADDRESS_WAIT).
+*/
+static DWORD
+	LOCALFUNCTION__PC_NETSH(const WCHAR *ARGUMENTS, char *SAID, size_t SIZE)
 {
 	WCHAR	NETSH[MAX_PATH];
 	WCHAR	LINE[1024];
 	char	*OUTPUT;
-	char	ONE[400];
 	DWORD	CODE;
 	DWORD	STATUS;
 
+	SAID[0] = '\0';
 	LOCALFUNCTION__PC_SYSTEM_EXE(NETSH, L"netsh.exe");
 	_snwprintf(LINE, 1024, L"\"%ls\" interface ip %ls", NETSH, ARGUMENTS);
 	LINE[1023] = L'\0';
 	OUTPUT = (char *)malloc(8192);
 
 	if (OUTPUT == NULL)
-		return (FAIL(
-			ERR,
-			ERR_SIZE,
-			"Could not change the IP settings",
-			ERROR_OUTOFMEMORY
-		));
+		return (ERROR_OUTOFMEMORY);
 
 	STATUS = LOCALFUNCTION__PC_RUN(LINE, OUTPUT, 8192, &CODE, 60000);
 
-	if (STATUS != ERROR_SUCCESS)
-	{
-		free(OUTPUT);
-		return (FAIL(ERR, ERR_SIZE, "Could not change the IP settings", STATUS)
-		);
-	}
+	if (STATUS == ERROR_SUCCESS)
+		LOCALFUNCTION__PC_ONE_LINE(OUTPUT, SAID, SIZE);
+	else
+		CODE = STATUS;
 
-	LOCALFUNCTION__PC_ONE_LINE(OUTPUT, ONE, sizeof(ONE));
 	free(OUTPUT);
 
-	if (CODE != 0)
-	{
-		if (ONE[0] == '\0')
-			snprintf(ONE, sizeof(ONE), "netsh %lu", (unsigned long)CODE);
+	if ((CODE != 0) && (SAID[0] == '\0'))
+		snprintf(SAID, SIZE, "netsh %lu", (unsigned long)CODE);
 
-		snprintf(ERR, ERR_SIZE, "Could not change the IP settings: %s", ONE);
-		return (-1);
-	}
+	return (CODE);
+}
+
+/* 1 = A REG_MULTI_SZ LIST ("a\0b\0\0") HAS THAT TEXT */
+static int
+	LOCALFUNCTION__PC_MULTI_HAS(const WCHAR *LIST, const WCHAR *TEXT)
+{
+	for (; *LIST != L'\0'; LIST += lstrlenW(LIST) + 1)
+		if (lstrcmpW(LIST, TEXT) == 0)
+			return (1);
 
 	return (0);
+}
+
+/* 1 = ONE OF THE ADAPTERS IN THE COMPUTER NOW IS {GUID} */
+static int
+	LOCALFUNCTION__PC_ADAPTER_HERE(const char *GUID)
+{
+	IP_ADAPTER_INFO	*LIST;
+	IP_ADAPTER_INFO	*ADAPTER;
+	int				HERE;
+
+	HERE = 0;
+	LIST = LOCALFUNCTION__PC_ADAPTERS();
+
+	for (ADAPTER = LIST; ADAPTER != NULL; ADAPTER = ADAPTER->Next)
+		if (_stricmp(ADAPTER->AdapterName, GUID) == 0)
+			HERE = 1;
+
+	free(LIST);
+	return (HERE);
+}
+
+/*
+# ANOTHER ADAPTER WITH ADDRESS AS ITS FIXED ADDRESS IN THE REGISTRY.
+# 0 = NONE, 1 = ONE IN THE COMPUTER, 2 = ONE THAT IS GONE: AN OLD NETWORK
+# CARD OR DRIVER LEAVES ITS SETTINGS BEHIND, AND WINDOWS WILL NOT GIVE ITS
+# ADDRESS TO ANOTHER ADAPTER.
+*/
+static int
+	LOCALFUNCTION__PC_ADDRESS_OWNER(const char *ID, const char *ADDRESS)
+{
+	HKEY	ROOT;
+	HKEY	KEY;
+	WCHAR	GUID[128];
+	WCHAR	WANT[32];
+	WCHAR	ADDRESSES[1024];
+	char	NAME[128];
+	DWORD	CHARS;
+	DWORD	BYTES;
+	DWORD	TYPE;
+	DWORD	DHCP;
+	DWORD	INDEX;
+	int		OWNER;
+
+	OWNER = 0;
+	_snwprintf(WANT, 32, L"%hs", ADDRESS);
+	WANT[31] = L'\0';
+
+	if (
+		RegOpenKeyExW(
+			HKEY_LOCAL_MACHINE,
+			LOCALMACRO__PC_TCPIP L"\\Interfaces",
+			0,
+			KEY_READ | KEY_WOW64_64KEY,
+			&ROOT
+		) != ERROR_SUCCESS
+	)
+		return (0);
+
+	for (INDEX = 0; OWNER == 0; INDEX++)
+	{
+		CHARS = 128;
+
+		if (
+			RegEnumKeyExW(
+				ROOT, INDEX, GUID, &CHARS, NULL, NULL, NULL, NULL
+			) != ERROR_SUCCESS
+		)
+			break ;
+
+		snprintf(NAME, sizeof(NAME), "%ls", GUID);
+
+		if (
+			(_stricmp(NAME, ID) == 0) ||
+			(RegOpenKeyExW(ROOT, GUID, 0, KEY_READ, &KEY) != ERROR_SUCCESS)
+		)
+			continue ;
+
+		/* ONLY A FIXED ADDRESS: DHCP LEAVES ITS OLD ONE IN THE REGISTRY */
+		DHCP = 1;
+		BYTES = sizeof(DHCP);
+		RegQueryValueExW(
+			KEY,
+			L"EnableDHCP",
+			NULL,
+			&TYPE,
+			(BYTE *)&DHCP,
+			&BYTES
+		);
+		memset(ADDRESSES, 0, sizeof(ADDRESSES));
+		BYTES = sizeof(ADDRESSES) - 2 * sizeof(WCHAR);
+
+		if (
+			(DHCP == 0) &&
+			(
+				RegQueryValueExW(
+					KEY, L"IPAddress", NULL, &TYPE, (BYTE *)ADDRESSES, &BYTES
+				) == ERROR_SUCCESS
+			) &&
+			(TYPE == REG_MULTI_SZ) &&
+			LOCALFUNCTION__PC_MULTI_HAS(ADDRESSES, WANT)
+		)
+		{
+			OWNER = 2;
+
+			if (LOCALFUNCTION__PC_ADAPTER_HERE(NAME))
+				OWNER = 1;
+		}
+
+		RegCloseKey(KEY);
+	}
+
+	RegCloseKey(ROOT);
+	return (OWNER);
+}
+
+/* 1 = THE LIST HAS THAT ADDRESS (WITH THAT MASK, WHEN MASK IS GIVEN) */
+static int
+	LOCALFUNCTION__PC_LIST_HAS(
+		IP_ADDR_STRING *LIST,
+		const char *ADDRESS,
+		const char *MASK
+	)
+{
+	for (; LIST != NULL; LIST = LIST->Next)
+		if (
+			(strcmp(LIST->IpAddress.String, ADDRESS) == 0) &&
+			((MASK == NULL) || (strcmp(LIST->IpMask.String, MASK) == 0))
+		)
+			return (1);
+
+	return (0);
+}
+
+/* WHAT WINDOWS HAS DONE WITH A NEW ADDRESS */
+#define LOCALMACRO__IP_NOT_YET 0
+#define LOCALMACRO__IP_NO_GATEWAY 1
+#define LOCALMACRO__IP_DONE 2
+#define LOCALMACRO__IP_TAKEN 3
+
+/*
+# THE ADAPTER NOW, AGAINST WHAT WAS ASKED. VISTA AND NEWER FIRST ASK THE
+# NETWORK WHETHER A NEW ADDRESS IS FREE (TENTATIVE); WHEN ANOTHER DEVICE
+# ANSWERS, WINDOWS TURNS THE ADDRESS OFF (CONFLICT): IP_TAKEN.
+*/
+static int
+	LOCALFUNCTION__PC_ADDRESS_STATE(
+		const char *ID,
+		int DHCP,
+		const char *ADDRESS,
+		const char *MASK,
+		const char *GATEWAY
+	)
+{
+	IP_ADAPTER_ADDRESSES		*NAMES;
+	IP_ADAPTER_ADDRESSES		*NAME;
+	IP_ADAPTER_UNICAST_ADDRESS	*ONE;
+	IP_ADAPTER_INFO				*LIST;
+	IP_ADAPTER_INFO				*ADAPTER;
+	struct sockaddr_in			*IP;
+	int							STATE;
+
+	STATE = LOCALMACRO__IP_NOT_YET;
+	NAMES = LOCALFUNCTION__PC_ADAPTER_NAMES();
+	NAME = LOCALFUNCTION__PC_ADAPTER_FIND(NAMES, ID);
+	ONE = NULL;
+
+	if (!DHCP && (NAME != NULL))
+		ONE = NAME->FirstUnicastAddress;
+
+	for (; ONE != NULL; ONE = ONE->Next)
+	{
+		if (
+			(ONE->Address.lpSockaddr == NULL) ||
+			(ONE->Address.lpSockaddr->sa_family != AF_INET)
+		)
+			continue ;
+
+		IP = (struct sockaddr_in *)ONE->Address.lpSockaddr;
+
+		if (strcmp(inet_ntoa(IP->sin_addr), ADDRESS) != 0)
+			continue ;
+
+		if (ONE->DadState == IpDadStateDuplicate)
+			STATE = LOCALMACRO__IP_TAKEN;
+		else if (ONE->DadState == IpDadStateTentative)
+			STATE = -1;
+	}
+
+	free(NAMES);
+
+	if (STATE == LOCALMACRO__IP_TAKEN)
+		return (STATE);
+
+	if (STATE == -1)
+		return (LOCALMACRO__IP_NOT_YET);
+
+	LIST = LOCALFUNCTION__PC_ADAPTERS();
+	ADAPTER = LIST;
+
+	while ((ADAPTER != NULL) && (strcmp(ADAPTER->AdapterName, ID) != 0))
+		ADAPTER = ADAPTER->Next;
+
+	if (ADAPTER == NULL)
+		STATE = LOCALMACRO__IP_NOT_YET;
+	else if (DHCP && ADAPTER->DhcpEnabled)
+		STATE = LOCALMACRO__IP_DONE;
+	else if (
+		!DHCP &&
+		!ADAPTER->DhcpEnabled &&
+		LOCALFUNCTION__PC_LIST_HAS(&ADAPTER->IpAddressList, ADDRESS, MASK)
+	)
+	{
+		STATE = LOCALMACRO__IP_NO_GATEWAY;
+
+		if (
+			(GATEWAY[0] == '\0') ||
+			LOCALFUNCTION__PC_LIST_HAS(&ADAPTER->GatewayList, GATEWAY, NULL)
+		)
+			STATE = LOCALMACRO__IP_DONE;
+	}
+
+	free(LIST);
+	return (STATE);
+}
+
+/* UP TO 10 SECONDS FOR WINDOWS TO SETTLE: THE LAST LOCALMACRO__IP_ STATE */
+static int
+	LOCALFUNCTION__PC_ADDRESS_WAIT(
+		const char *ID,
+		int DHCP,
+		const char *ADDRESS,
+		const char *MASK,
+		const char *GATEWAY
+	)
+{
+	int	STATE;
+	int	TRIES;
+
+	STATE = LOCALMACRO__IP_NOT_YET;
+
+	for (TRIES = 0; TRIES < 20; TRIES++)
+	{
+		STATE =
+			LOCALFUNCTION__PC_ADDRESS_STATE(ID, DHCP, ADDRESS, MASK, GATEWAY);
+
+		if ((STATE == LOCALMACRO__IP_DONE) || (STATE == LOCALMACRO__IP_TAKEN))
+			break ;
+
+		Sleep(500);
+	}
+
+	return (STATE);
+}
+
+/*
+# 1 = THE DNS SERVERS WRITTEN FOR THE ADAPTER ARE FIRST AND SECOND (NONE
+# WRITTEN WHEN FIRST IS NULL: AUTOMATIC). WINDOWS KEEPS "a,b".
+*/
+static int
+	LOCALFUNCTION__PC_DNS_IS(
+		const char *ID,
+		const char *FIRST,
+		const char *SECOND
+	)
+{
+	WCHAR	PATH[256];
+	WCHAR	TEXT[512];
+	char	*NOW;
+	char	WANT[64];
+	char	CLEAN[512];
+	size_t	USED;
+	size_t	INDEX;
+	int		SAME;
+
+	_snwprintf(PATH, 256, LOCALMACRO__PC_TCPIP L"\\Interfaces\\%hs", ID);
+	PATH[255] = L'\0';
+	LOCALFUNCTION__PC_TEXT(PATH, L"NameServer", TEXT, 512);
+	NOW = WIDE_TO_UTF8(TEXT);
+
+	if (NOW == NULL)
+		return (0);
+
+	USED = 0;
+
+	for (INDEX = 0; (NOW[INDEX] != '\0') && (USED + 1 < sizeof(CLEAN)); INDEX++)
+	{
+		if ((NOW[INDEX] == ',') || (NOW[INDEX] == ' '))
+		{
+			if ((USED > 0) && (CLEAN[USED - 1] != ' '))
+				CLEAN[USED++] = ' ';
+		}
+		else
+			CLEAN[USED++] = NOW[INDEX];
+	}
+
+	while ((USED > 0) && (CLEAN[USED - 1] == ' '))
+		USED--;
+
+	CLEAN[USED] = '\0';
+	free(NOW);
+	WANT[0] = '\0';
+
+	if ((FIRST != NULL) && (SECOND != NULL))
+		snprintf(WANT, sizeof(WANT), "%s %s", FIRST, SECOND);
+	else if (FIRST != NULL)
+		snprintf(WANT, sizeof(WANT), "%s", FIRST);
+
+	SAME = (strcmp(CLEAN, WANT) == 0);
+	return (SAME);
 }
 
 /* 1 = THE ADDRESS IS ALREADY SO: netsh SAYS "already exists" FOR THE SAME */
@@ -1676,8 +2003,13 @@ static int
 	WCHAR					ADAPTER_NAME[256];
 	WCHAR					LINE[700];
 	const WCHAR				*VALIDATE;
+	char					SAID[400];
+	char					GATEWAY_SAID[400];
+	DWORD					CODE;
 	int						DHCP;
 	int						DNS_AUTO;
+	int						STATE;
+	int						OWNER;
 	int						RESULT;
 
 	(void)REPLY;
@@ -1755,6 +2087,39 @@ static int
 		ADAPTER = ADAPTER->Next;
 
 	RESULT = 0;
+	GATEWAY_SAID[0] = '\0';
+	/* WINDOWS GIVES A FIXED ADDRESS TO ONE ADAPTER: SAY WHICH ONE HAS IT */
+	OWNER = 0;
+
+	if (!DHCP)
+		OWNER = LOCALFUNCTION__PC_ADDRESS_OWNER(ID, ADDRESS);
+
+	if (OWNER == 2)
+	{
+		free(LIST);
+		snprintf(
+			ERR,
+			ERR_SIZE,
+			"An old network adapter that is no longer in "
+			"this computer still has this address: remove it in Device "
+			"Manager (View, Show hidden devices, Network adapters): %s",
+			ADDRESS
+		);
+		return (-1);
+	}
+
+	if (OWNER == 1)
+	{
+		free(LIST);
+		snprintf(
+			ERR,
+			ERR_SIZE,
+			"Another network adapter of this computer "
+			"already has this address: %s",
+			ADDRESS
+		);
+		return (-1);
+	}
 
 	if (
 		!LOCALFUNCTION__PC_SAME_ADDRESS(
@@ -1792,20 +2157,56 @@ static int
 			);
 
 		LINE[699] = L'\0';
-		RESULT = LOCALFUNCTION__PC_NETSH(LINE, ERR, ERR_SIZE);
+		CODE = LOCALFUNCTION__PC_NETSH(LINE, SAID, sizeof(SAID));
+		STATE = LOCALFUNCTION__PC_ADDRESS_WAIT(
+			ID,
+			DHCP,
+			TEXT_OR(ADDRESS, ""),
+			TEXT_OR(MASK, ""),
+			GATEWAY
+		);
+
+		if (STATE == LOCALMACRO__IP_TAKEN)
+		{
+			snprintf(
+				ERR,
+				ERR_SIZE,
+				"Another device on the network already "
+				"uses this address: %s",
+				ADDRESS
+			);
+			RESULT = -1;
+		}
+		else if (STATE == LOCALMACRO__IP_NO_GATEWAY)
+			snprintf(GATEWAY_SAID, sizeof(GATEWAY_SAID), "%s", SAID);
+		else if ((STATE == LOCALMACRO__IP_NOT_YET) && (CODE != 0))
+		{
+			snprintf(
+				ERR,
+				ERR_SIZE,
+				"Could not change the IP settings: %s",
+				SAID
+			);
+			RESULT = -1;
+		}
+		else if (STATE == LOCALMACRO__IP_NOT_YET)
+		{
+			snprintf(ERR, ERR_SIZE, "Windows did not take the new address");
+			RESULT = -1;
+		}
 	}
 
 	free(LIST);
 
-	if ((RESULT == 0) && DNS_AUTO)
-	{
-		_snwprintf(LINE, 700, L"set dns name=\"%ls\" dhcp", ADAPTER_NAME);
-		LINE[699] = L'\0';
-		RESULT = LOCALFUNCTION__PC_NETSH(LINE, ERR, ERR_SIZE);
-	}
+	if (RESULT != 0)
+		return (RESULT);
 
-	if ((RESULT == 0) && !DNS_AUTO)
-	{
+	/* THE DNS SERVERS: THEIR OWN CHECK, IN THE REGISTRY */
+	CODE = 0;
+
+	if (DNS_AUTO)
+		_snwprintf(LINE, 700, L"set dns name=\"%ls\" dhcp", ADAPTER_NAME);
+	else
 		_snwprintf(
 			LINE,
 			700,
@@ -1814,11 +2215,11 @@ static int
 			DNS[0],
 			VALIDATE
 		);
-		LINE[699] = L'\0';
-		RESULT = LOCALFUNCTION__PC_NETSH(LINE, ERR, ERR_SIZE);
-	}
 
-	if ((RESULT == 0) && !DNS_AUTO && (DNS[1] != NULL))
+	LINE[699] = L'\0';
+	CODE = LOCALFUNCTION__PC_NETSH(LINE, SAID, sizeof(SAID));
+
+	if ((CODE == 0) && !DNS_AUTO && (DNS[1] != NULL))
 	{
 		_snwprintf(
 			LINE,
@@ -1829,7 +2230,34 @@ static int
 			VALIDATE
 		);
 		LINE[699] = L'\0';
-		RESULT = LOCALFUNCTION__PC_NETSH(LINE, ERR, ERR_SIZE);
+		CODE = LOCALFUNCTION__PC_NETSH(LINE, SAID, sizeof(SAID));
+	}
+
+	if ((CODE != 0) && DNS_AUTO && !LOCALFUNCTION__PC_DNS_IS(ID, NULL, NULL))
+		RESULT = -1;
+
+	if (
+		(CODE != 0) &&
+		!DNS_AUTO &&
+		!LOCALFUNCTION__PC_DNS_IS(ID, DNS[0], DNS[1])
+	)
+		RESULT = -1;
+
+	if (RESULT != 0)
+	{
+		snprintf(ERR, ERR_SIZE, "Could not change the DNS servers: %s", SAID);
+		return (RESULT);
+	}
+
+	if (GATEWAY_SAID[0] != '\0')
+	{
+		snprintf(
+			ERR,
+			ERR_SIZE,
+			"The address changed, but not the gateway: %s",
+			GATEWAY_SAID
+		);
+		return (-1);
 	}
 
 	return (RESULT);
