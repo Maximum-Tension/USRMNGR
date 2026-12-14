@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/12 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -501,8 +501,9 @@ const	lang_table = {
 		1119: "{0} entries",
 		1120: "{0} entries; Show older loads more",
 		1121: "Windows does not record these yet: {0}.",
-		1122: "The Security log could not be read ({0}). USRMNGR's own log is shown.",
+		1122: "The Security log could not be read ({0}). USRMNGR's own log and INWAY's events are shown.",
 		1123: "Reading the logs…",
+		1124: "INWAY connections",
 		1130: "Signed in at this PC",
 		1131: "Connected over the network",
 		1132: "Unlocked the PC",
@@ -542,6 +543,14 @@ const	lang_table = {
 		1166: "Changed the owner",
 		1167: "Opened",
 		1168: "Event {0}",
+		1169: "Connected with the code",
+		1170: "Connected (let in with Accept)",
+		1171: "Disconnected",
+		1172: "Typed a wrong code",
+		1173: "Banned after wrong codes",
+		1174: "Was not let in",
+		1175: "Not answered: not on the -allow list",
+		1176: "Went through this PC",
 
 		1200: "Log Settings",
 		1201: "USRMNGR's own log",
@@ -1206,8 +1215,9 @@ const	lang_table = {
 		1119: "{0} kayıt",
 		1120: "{0} kayıt; daha fazlası için Daha eskileri göster",
 		1121: "Windows bunları henüz kaydetmiyor: {0}.",
-		1122: "Güvenlik günlüğü okunamadı ({0}). USRMNGR'nin kendi kaydı gösteriliyor.",
+		1122: "Güvenlik günlüğü okunamadı ({0}). USRMNGR'nin kendi kaydı ve INWAY olayları gösteriliyor.",
 		1123: "Kayıtlar okunuyor…",
+		1124: "INWAY bağlantıları",
 		1130: "Bu bilgisayarda oturum açtı",
 		1131: "Ağ üzerinden bağlandı",
 		1132: "Bilgisayarın kilidini açtı",
@@ -1247,6 +1257,14 @@ const	lang_table = {
 		1166: "Sahibini değiştirdi",
 		1167: "Açtı",
 		1168: "Olay {0}",
+		1169: "Kodla bağlandı",
+		1170: "Bağlandı (Kabul ile alındı)",
+		1171: "Bağlantıyı kesti",
+		1172: "Yanlış kod girdi",
+		1173: "Yanlış kodlar yüzünden engellendi",
+		1174: "İçeri alınmadı",
+		1175: "Cevap verilmedi: -allow listesinde yok",
+		1176: "Bu bilgisayarın üzerinden geçti",
 
 		1200: "Kayıt Ayarları",
 		1201: "USRMNGR'nin kendi kaydı",

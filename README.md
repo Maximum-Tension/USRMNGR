@@ -171,10 +171,11 @@ The mail accounts of the Windows user in **classic Outlook** (2010 to 2021 and M
 
 ## Logs
 
-Who did what, newest first, from two places:
+Who did what, newest first, from three places:
 
 * **USRMNGR's own log.** Every change made with USRMNGR: when, which Windows user, which command, on what. **Never a password.** It is in `%ProgramData%\USRMNGR\Logs\USRMNGR.log` (one JSON line each), only administrators can change it, and at its size limit it becomes `USRMNGR.old.log`.
 * **Windows' Security log**, for what happens without USRMNGR: sign-ins and failed sign-ins (wrong password, no such user, locked), account and group changes, shares opened from other computers, and **files changed, deleted or opened in the shared folders, with the computer they came from**.
+* **INWAY's events.** A PC with [INWAY](https://github.com/Maximum-Tension/INWAY) 20.26.12.14 or newer writes into Windows' Application log who controlled it, **from which computer and for how long**, wrong codes, bans and addresses refused by its `-allow` list. They show as **INWAY** in the Who column, and **INWAY connections** shows only them. Reading them needs no administrator.
 
 Filter by period, by kind or by a name, file or computer. **Save as CSV** opens in Excel.
 
@@ -277,7 +278,7 @@ USRMNGR.exe -classic -debug
 | `MODULES/NETWORK.H`        | Incoming and outgoing devices, and saved passwords                    |
 | `MODULES/PRINTERS.H`       | Printers, drivers and the fixes for older Windows                     |
 | `MODULES/MAIL.H`           | Mail accounts of Outlook, Windows Live Mail and Thunderbird           |
-| `MODULES/LOGS.H`           | USRMNGR's own log, Windows' auditing and the Security log             |
+| `MODULES/LOGS.H`           | USRMNGR's own log, Windows' auditing, the Security log and INWAY      |
 | `MODULES/COMPUTER.H`       | The computer tab: name, support, notice, RDP, IP, time and SMB1       |
 | `frontend/`                | `index.html`, `style.css`, `lang.js`, `script.js` and 7.css           |
 | `frontend/classic.css`     | The Windows 2000 look of the Internet Explorer window                 |

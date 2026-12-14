@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/10 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -16,8 +16,8 @@
 |*|                                   LOGS                                   |*|
 |*|__________________________________________________________________________|*|
 |*|             ________                                                     |*|
-|*| WHO DID WHAT. TWO SOURCES, READ TOGETHER, NEWEST FIRST: - USRMNGR'S OWN  |*|
-|*| LOG: EVERY CHANGE MADE WITH THIS PROGRAM, ONE JSON LINE IN               |*|
+|*| WHO DID WHAT. THREE SOURCES, READ TOGETHER, NEWEST FIRST: - USRMNGR'S    |*|
+|*| OWN LOG: EVERY CHANGE MADE WITH THIS PROGRAM, ONE JSON LINE IN           |*|
 |*| %ProgramData%\USRMNGR\Logs\USRMNGR.log (THE FOLDER IS A SETTING): WHEN,  |*|
 |*| WHICH WINDOWS USER, WHICH COMMAND, ON WHAT. NEVER A PASSWORD. WHEN IT IS |*|
 |*| BIGGER THAN ITS LIMIT IT BECOMES USRMNGR.old.log AND A NEW ONE STARTS.   |*|
@@ -26,12 +26,14 @@
 |*| 4625, 4647, 4740), ACCOUNT AND GROUP CHANGES (4720 TO 4781), SHARES      |*|
 |*| OPENED FROM OTHER COMPUTERS AND SHARES CHANGED (5140 TO 5144) AND FILES  |*|
 |*| CHANGED, DELETED OR OPENED IN THE SHARED FOLDERS (4663, WITH THE         |*|
-|*| COMPUTER THEY CAME FROM, FROM ITS 4624). THE SETTINGS TURN WINDOWS'      |*|
-|*| AUDIT POLICY ON OR OFF, PUT THE AUDIT ENTRY ON EVERY SHARED FOLDER (FOR  |*|
-|*| PEOPLE ONLY: SERVICES ARE NOT RECORDED), AND SET THE SECURITY LOG'S      |*|
-|*| SIZE, PLACE AND WHAT HAPPENS WHEN IT IS FULL. ALL OF IT NEEDS THE        |*|
-|*| ADMINISTRATOR HELPER. wevtapi.dll IS LOADED HERE, SO MAKE.bat NEEDS NO   |*|
-|*| NEW LIBRARY.                                                             |*|
+|*| COMPUTER THEY CAME FROM, FROM ITS 4624). - INWAY'S EVENTS IN THE         |*|
+|*| APPLICATION LOG (SOURCE "INWAY", 1000 TO 1007): WHO CONTROLLED THIS PC   |*|
+|*| FROM WHICH COMPUTER, WRONG CODES, BANS AND REFUSED ADDRESSES. NO         |*|
+|*| ADMINISTRATOR IS NEEDED FOR THESE. THE SETTINGS TURN WINDOWS' AUDIT      |*|
+|*| POLICY ON OR OFF, PUT THE AUDIT ENTRY ON EVERY SHARED FOLDER (FOR PEOPLE |*|
+|*| ONLY: SERVICES ARE NOT RECORDED), AND SET THE SECURITY LOG'S SIZE, PLACE |*|
+|*| AND WHAT HAPPENS WHEN IT IS FULL. ALL OF IT NEEDS THE ADMINISTRATOR      |*|
+|*| HELPER. wevtapi.dll IS LOADED HERE, SO MAKE.bat NEEDS NO NEW LIBRARY.    |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -3066,6 +3068,218 @@ static DWORD
 	return (ERROR_SUCCESS);
 }
 
+/*
+# THE N-TH (FROM 0) <Data> OF AN EVENT WITHOUT NAMES IN ITS DATA, AS AN
+# EVENT LOG SOURCE LIKE INWAY WRITES THEM: <EventData><Data>A</Data>...
+*/
+static int
+	LOCALFUNCTION__EVT_NTH_DATA(
+		const WCHAR *XML,
+		int NTH,
+		WCHAR *DEST,
+		int SIZE
+	)
+{
+	const WCHAR	*AT;
+
+	DEST[0] = L'\0';
+	AT = wcsstr(XML, L"<EventData");
+
+	if (AT == NULL)
+		return (0);
+
+	AT = wcsstr(AT, L"<Data");
+
+	while ((AT != NULL) && (NTH > 0))
+	{
+		AT = wcsstr(AT + 5, L"<Data");
+		NTH--;
+	}
+
+	if (AT == NULL)
+		return (0);
+
+	return (LOCALFUNCTION__EVT_PICK(AT, L"<Data", NULL, DEST, SIZE));
+}
+
+/*
+# INWAY'S EVENTS: ITS SERVERS WRITE WHO CAME AND WHAT HAPPENED INTO THE
+# APPLICATION LOG, SOURCE "INWAY", IDS 1000 TO 1007 (INWAY'S eventlog.h):
+# EVERY ONE WITH THE OTHER PC'S ADDRESS, ITS NAME ("-" WHEN NOT SENT) AND A
+# DETAIL, IN THAT ORDER. AS ROWS LIKE THE WINDOWS EVENTS, NEWEST FIRST:
+# {"source":"inway","id":..,"time":..,"computer":..,"data":{"FromIp":..,
+# "FromName":..,"Detail":..}}. FromIp AND FromName ARE THE NAMES THE FILE
+# EVENTS USE, SO "IGNORE THIS COMPUTER" WORKS FOR THEM TOO. EVERY USER CAN
+# READ THE APPLICATION LOG: NO ADMINISTRATOR IS NEEDED.
+*/
+static DWORD
+	LOCALFUNCTION__INWAY_READ(
+		S_ROWS *ROWS,
+		long long SINCE,
+		long long BEFORE,
+		int LIMIT,
+		const WCHAR *NEEDLE,
+		int *MORE,
+		const S_IGNORES *IGNORED
+	)
+{
+	static const char	*NAMES[] = { "FromIp", "FromName", "Detail", NULL };
+	WCHAR	TIME[40];
+	WCHAR	QUERY[512];
+	WCHAR	*XML;
+	WCHAR	*LOWER;
+	WCHAR	VALUE[256];
+	T_EVT	RESULTS;
+	T_EVT	EVENTS[32];
+	S_JSON	JSON;
+	DWORD	GOT;
+	DWORD	USED;
+	DWORD	PROPS;
+	DWORD	INDEX;
+	DWORD	STATUS;
+	long long WHEN;
+	int	FIRST;
+	int	FIELD;
+	int	ID;
+
+	*MORE = 0;
+
+	if (!LOCALFUNCTION__EVT_LOAD())
+		return (ERROR_PROC_NOT_FOUND);
+
+	lstrcpyW(
+		QUERY,
+		L"<QueryList><Query Id=\"0\" Path=\"Application\"><Select Path=\""
+		L"Application\">*[System[Provider[@Name='INWAY'] and EventID&gt;=1000"
+		L" and EventID&lt;=1007"
+	);
+
+	if (SINCE > 0)
+	{
+		LOCALFUNCTION__EVT_TIME(SINCE, TIME);
+		wsprintfW(
+			QUERY + lstrlenW(QUERY),
+			L" and TimeCreated[@SystemTime&gt;='%s']",
+			TIME
+		);
+	}
+
+	if (BEFORE > 0)
+	{
+		LOCALFUNCTION__EVT_TIME(BEFORE, TIME);
+		wsprintfW(
+			QUERY + lstrlenW(QUERY),
+			L" and TimeCreated[@SystemTime&lt;'%s']",
+			TIME
+		);
+	}
+
+	lstrcatW(QUERY, L"]]</Select></Query></QueryList>");
+	XML = (WCHAR *)malloc(LOCALMACRO__LOGS_LINE * sizeof(WCHAR));
+	LOWER = (WCHAR *)malloc(LOCALMACRO__LOGS_LINE * sizeof(WCHAR));
+	RESULTS = NULL;
+
+	if ((XML != NULL) && (LOWER != NULL))
+		RESULTS = G_EVT.QUERY(
+			NULL,
+			NULL,
+			QUERY,
+			LOCALMACRO__EVT_QUERY_CHANNEL | LOCALMACRO__EVT_QUERY_REVERSE
+		);
+
+	if (RESULTS == NULL)
+	{
+		STATUS = GetLastError();
+		free(XML);
+		free(LOWER);
+		return (STATUS);
+	}
+
+	FIRST = ROWS->COUNT;
+
+	while (
+		(ROWS->COUNT - FIRST <= LIMIT) &&
+		G_EVT.NEXT(RESULTS, 32, EVENTS, 5000, 0, &GOT) &&
+		(GOT > 0)
+	)
+	{
+		for (INDEX = 0; INDEX < GOT; INDEX++)
+		{
+			if (
+				(ROWS->COUNT - FIRST <= LIMIT) &&
+				G_EVT.RENDER(
+					NULL,
+					EVENTS[INDEX],
+					LOCALMACRO__EVT_RENDER_XML,
+					LOCALMACRO__LOGS_LINE * sizeof(WCHAR),
+					XML,
+					&USED,
+					&PROPS
+				)
+			)
+			{
+				LOCALFUNCTION__EVT_PICK(XML, L"<EventID", NULL, VALUE, 16);
+				ID = _wtoi(VALUE);
+				LOCALFUNCTION__EVT_PICK(
+					XML,
+					L"<TimeCreated",
+					L"SystemTime=",
+					VALUE,
+					64
+				);
+				WHEN = LOCALFUNCTION__EVT_PARSE_TIME(VALUE);
+				lstrcpyW(LOWER, XML);
+
+				if ((WHEN > 0) && LOCALFUNCTION__LOGS_MATCH(LOWER, NEEDLE))
+				{
+					JSON_INIT(&JSON);
+					JSON_OBJECT_BEGIN(&JSON);
+					JSON_KEY(&JSON, "source");
+					JSON_STRING(&JSON, "inway");
+					JSON_KEY(&JSON, "id");
+					JSON_INT(&JSON, ID);
+					JSON_KEY(&JSON, "time");
+					JSON_INT(&JSON, WHEN);
+					LOCALFUNCTION__EVT_PICK(XML, L"<Computer", NULL, VALUE, 256);
+					JSON_KEY(&JSON, "computer");
+					JSON_WSTRING(&JSON, VALUE);
+					JSON_KEY(&JSON, "data");
+					JSON_OBJECT_BEGIN(&JSON);
+
+					for (FIELD = 0; NAMES[FIELD] != NULL; FIELD++)
+					{
+						LOCALFUNCTION__EVT_NTH_DATA(XML, FIELD, VALUE, 256);
+						JSON_KEY(&JSON, NAMES[FIELD]);
+						JSON_WSTRING(&JSON, VALUE);
+					}
+
+					JSON_OBJECT_END(&JSON);
+					JSON_OBJECT_END(&JSON);
+
+					if (!LOCALFUNCTION__IGNORE_ROW(IGNORED, JSON_TEXT(&JSON)))
+						LOCALFUNCTION__ROWS_ADD(ROWS, WHEN, JSON_TEXT(&JSON));
+
+					JSON_FREE(&JSON);
+				}
+			}
+
+			G_EVT.CLOSE(EVENTS[INDEX]);
+		}
+	}
+
+	G_EVT.CLOSE(RESULTS);
+	free(XML);
+	free(LOWER);
+
+	if (ROWS->COUNT - FIRST > LIMIT)
+	{
+		*MORE = 1;
+		free(ROWS->ITEMS[--ROWS->COUNT].JSON);
+	}
+
+	return (ERROR_SUCCESS);
+}
+
 /* ONE OF THE TWO LOG FILES, NEWEST LINE FIRST, AS THE WINDOWS EVENTS */
 static void
 	LOCALFUNCTION__LOGS_READ_FILE(
@@ -3205,10 +3419,10 @@ static int
 
 /* **************************** [v] COMMANDS [v] **************************** */
 /*
-# {kinds:["usrmngr","signins","accounts","shares","files"], since, before
-# (MS, 0 = NOW), limit, text} -> {"events":[...],"more":..,"error":..}.
-# "error" IS SET WHEN THE SECURITY LOG COULD NOT BE READ: USRMNGR'S OWN
-# LOG IS STILL THERE.
+# {kinds:["usrmngr","signins","accounts","shares","files","inway"], since,
+# before (MS, 0 = NOW), limit, text} -> {"events":[...],"more":..,"error":..}.
+# "error" IS SET WHEN THE SECURITY LOG COULD NOT BE READ: USRMNGR'S OWN LOG
+# AND INWAY'S EVENTS ARE STILL THERE.
 */
 static int
 	CMD_LOGS_READ(wv_value *ARGS, S_JSON *REPLY, char *ERR, size_t ERR_SIZE)
@@ -3226,8 +3440,10 @@ static int
 	int		LIMIT;
 	int		MORE;
 	int		FILE_MORE;
+	int		INWAY_MORE;
 	int		INDEX;
 	int		OWN;
+	int		INWAY;
 
 	(void)ERR;
 	(void)ERR_SIZE;
@@ -3247,13 +3463,19 @@ static int
 
 	memset(&ROWS, 0, sizeof(ROWS));
 	OWN = 0;
+	INWAY = 0;
 
 	for (INDEX = 0; INDEX < wv_count(KINDS); INDEX++)
-		if (
-			(wv_string(wv_at(KINDS, INDEX)) != NULL) &&
-			(strcmp(wv_string(wv_at(KINDS, INDEX)), "usrmngr") == 0)
-		)
+	{
+		if (wv_string(wv_at(KINDS, INDEX)) == NULL)
+			continue ;
+
+		if (strcmp(wv_string(wv_at(KINDS, INDEX)), "usrmngr") == 0)
 			OWN = 1;
+
+		if (strcmp(wv_string(wv_at(KINDS, INDEX)), "inway") == 0)
+			INWAY = 1;
+	}
 
 	MORE = 0;
 	IGNORED = LOCALFUNCTION__IGNORE_LOAD();
@@ -3269,6 +3491,19 @@ static int
 		IGNORED
 	);
 	FILE_MORE = 0;
+	INWAY_MORE = 0;
+
+	/* NO INWAY ON THIS PC: THE QUERY FINDS NOTHING, WHICH IS NOT AN ERROR */
+	if (INWAY)
+		LOCALFUNCTION__INWAY_READ(
+			&ROWS,
+			SINCE,
+			BEFORE,
+			LIMIT,
+			NEEDLE,
+			&INWAY_MORE,
+			IGNORED
+		);
 
 	if (OWN)
 	{
@@ -3321,7 +3556,10 @@ static int
 
 	JSON_ARRAY_END(REPLY);
 	JSON_KEY(REPLY, "more");
-	JSON_BOOL(REPLY, MORE || FILE_MORE || (ROWS.COUNT > LIMIT));
+	JSON_BOOL(
+		REPLY,
+		MORE || FILE_MORE || INWAY_MORE || (ROWS.COUNT > LIMIT)
+	);
 
 	if (STATUS != ERROR_SUCCESS)
 	{

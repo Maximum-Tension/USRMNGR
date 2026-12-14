@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/12 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2026,7 +2026,7 @@ var		log_more = false;
 var		log_settings = null;
 var		selected_log = -1;
 
-const	log_kinds = ["usrmngr", "signins", "accounts", "shares", "files"];
+const	log_kinds = ["usrmngr", "signins", "accounts", "shares", "files", "inway"];
 
 /* THE LINE THE TABLE SHOWS FOR A CHANGE MADE WITH USRMNGR */
 const	log_actions = {
@@ -2049,6 +2049,12 @@ const	log_event_texts = {
 	4647: 1141, 4740: 1142, 4767: 1143, 4720: 1144, 4722: 1145, 4725: 1146, 4726: 1147,
 	4723: 1148, 4724: 1149, 4738: 1150, 4731: 1152, 4734: 1153, 4735: 1154, 5140: 1157,
 	5142: 1158, 5143: 1159, 5144: 1160
+};
+
+/* INWAY'S EVENTS (ITS eventlog.h): THE TEXT FOR EACH ID */
+const	log_inway_texts = {
+	1000: 1169, 1001: 1170, 1002: 1171, 1003: 1172, 1004: 1173, 1005: 1174, 1006: 1175,
+	1007: 1176
 };
 
 /* "DOMAIN\NAME", WITHOUT THIS PC'S OWN NAME IN FRONT */
@@ -2158,7 +2164,7 @@ function
 
 	try
 	{
-		text = describe_log({ source: "windows", id: Number(parts[1]), data: { Status: parts[2] || "", SubStatus: parts[2] || "" } }).text || rule;
+		text = describe_log({ source: log_inway_texts[parts[1]] ? "inway" : "windows", id: Number(parts[1]), data: { Status: parts[2] || "", SubStatus: parts[2] || "" } }).text || rule;
 	}
 	catch (error) {}
 	return (parts[3] ? lang_text(1269, text, parts[3]) : text);
@@ -2197,6 +2203,50 @@ function
 	);
 }
 
+/* "1:02:05", OR "2:05" UNDER AN HOUR, FOR A NUMBER OF SECONDS */
+function
+	log_clock(seconds)
+{
+	const	total = Math.max(0, Math.floor(Number(seconds) || 0));
+	const	two = function(number)
+	{
+		return ((number < 10 ? "0" : "") + number);
+	};
+
+	if (total >= 3600)
+		return (Math.floor(total / 3600) + ":" + two(Math.floor(total / 60) % 60) + ":" + two(total % 60));
+
+	return (Math.floor(total / 60) + ":" + two(total % 60));
+}
+
+/*
+** ONE OF INWAY'S EVENTS: WHO CONTROLLED THIS PC FROM WHICH COMPUTER, WRONG
+** CODES, BANS. ITS DETAIL IS HOW LONG (1002, 1004) OR THE NEXT PC (1007).
+*/
+function
+	describe_inway(row)
+{
+	const	data = row.data || {};
+	const	name = data.FromName && data.FromName !== "-" ? data.FromName : "";
+	const	detail = data.Detail && data.Detail !== "-" ? data.Detail : "";
+	var		text = log_inway_texts[row.id] ? lang_text(log_inway_texts[row.id]) : lang_text(1168, row.id);
+
+	if (detail && (row.id === 1002 || row.id === 1004))
+		text += " (" + log_clock(detail) + ")";
+	else if (detail && row.id === 1007)
+		text += " → " + detail;
+	return (
+		{
+			who: "INWAY",
+			from: name ? name + " (" + (data.FromIp || "") + ")" : String(data.FromIp || ""),
+			text: text,
+			where: row.computer,
+			warning: row.id >= 1003 && row.id <= 1006,
+			source: "INWAY"
+		}
+	);
+}
+
 /* {who, from, text, where, warning} FOR ONE ROW OF logs.read */
 function
 	describe_log(row)
@@ -2221,6 +2271,9 @@ function
 			}
 		);
 	}
+	if (row.source === "inway")
+		return (describe_inway(row));
+
 	if (row.id === 4624)
 		return ({ who: target, from: data.WorkstationName && data.WorkstationName !== "-" ? data.WorkstationName + " (" + data.IpAddress + ")" : (data.IpAddress && data.IpAddress !== "-" ? data.IpAddress : ""), text: lang_text(logon[data.LogonType] || 1131), where: row.computer, warning: false });
 
