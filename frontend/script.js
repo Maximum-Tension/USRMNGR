@@ -5472,22 +5472,13 @@ async function
 				name: name.value.trim(),
 				sid: account.value,
 				rights: rights.value,
-				encrypt: encrypt.checked
+				encrypt: encrypt.checked,
+				folder: ntfs.checked
 			}, lang_text(531, name.value.trim()));
 			if (!res.ok)
 				return (false);
 
-			if (ntfs.checked)
-			{
-				await run("acl.save", {
-					path: path.value.trim(),
-					index: -1,
-					sid: account.value,
-					type: "allow",
-					rights: "modify",
-					applies: "all"
-				});
-			}
+			await folder_result(res.data, account.value);
 			created = { name: name.value.trim(), sid: account.value };
 			return (true);
 		}
@@ -5501,6 +5492,25 @@ async function
 	}
 }
 
+/*
+** WHAT THE HELPER DID ON THE FOLDER ITSELF (folder IN shares.create AND
+** shares.access): A GROUP LIKE EVERYONE IS LEFT OUT, A FAILURE IS TOLD
+*/
+async function
+	folder_result(data, sid)
+{
+	const	account = find_account(sid);
+	const	name = account ? account_label(account) : sid;
+
+	if (!data || !data.folder)
+		return ;
+
+	if (data.folder === "broad")
+		say(lang_text(542, name), true);
+	else if (data.folder === "failed")
+		await message_box(lang_text(3), lang_text(543, data.folder_error || ""), "warning");
+}
+
 /* WHO CAN CONNECT TO ONE SHARE */
 async function
 	access_dialog(share)
@@ -5508,11 +5518,16 @@ async function
 	var		table_body;
 	var		add_account;
 	var		add_rights;
+	var		add_folder;
 
 	async function
 		change(sid, rights)
 	{
-		const	res = await run("shares.access", { name: share.name, sid: sid, rights: rights }, lang_text(532));
+		const	folder = !!rights && add_folder.checked;
+		const	res = await run("shares.access", { name: share.name, sid: sid, rights: rights, folder: folder }, lang_text(532));
+
+		if (res.ok && folder)
+			await folder_result(res.data, sid);
 
 		if (res.ok)
 		{
@@ -5607,6 +5622,7 @@ async function
 			add_row.appendChild(add_rights);
 			add_row.appendChild(add_button);
 			body.appendChild(add_row);
+			add_folder = check_input(body, "dlg_access_folder", lang_text(529), true);
 			body.appendChild(make("p", "hint", lang_text(535)));
 			fill();
 		},

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -58,6 +58,8 @@
  * static int				FAIL_TEXT(char *, size_t, const char *);
  * static void				JSON_ACCOUNT(S_JSON *, PSID);
  * static PSID				TEXT_TO_SID(const char *);
+ * static char				*SID_TO_TEXT(PSID);
+ * static void				ERROR_TEXT(DWORD, char *, size_t);
  * static const char		*ARG_STRING(wv_value *, const char *);
  * static WCHAR				*ARG_WIDE(wv_value *, const char *);
  * static int				ARG_BOOL(wv_value *, const char *, int);
@@ -65,6 +67,10 @@
 #include "ACL.H"
 /******* """""""
  * static DWORD	ACL_MAP_GENERIC(DWORD);
+ * static DWORD	ACL_GRANT(const WCHAR *, PSID, DWORD, int *);
+ * #define RIGHTS_FULL
+ * #define RIGHTS_MODIFY
+ * #define RIGHTS_READ_EXECUTE
  */
 #include <lm.h>
 /******* """"""
@@ -106,6 +112,121 @@ static DWORD
 		return (SHARE_READ);
 
 	return (0);
+}
+
+/*
+# THE FOLDER PERMISSION THAT GOES WITH A SHARE PERMISSION: FULL CONTROL,
+# MODIFY (CHANGE) OR READ & EXECUTE (READ), AS THE PERMISSIONS TAB NAMES THEM
+*/
+static DWORD
+	LOCALFUNCTION__SHARE_FOLDER_MASK(const char *RIGHTS)
+{
+	DWORD	MASK;
+
+	MASK = LOCALFUNCTION__SHARE_MASK(RIGHTS);
+
+	if (MASK == SHARE_FULL)
+		return (RIGHTS_FULL);
+
+	if (MASK == SHARE_CHANGE)
+		return (RIGHTS_MODIFY);
+
+	if (MASK == SHARE_READ)
+		return (RIGHTS_READ_EXECUTE);
+
+	return (0);
+}
+
+/*
+# 1 = AN ACCOUNT THAT STANDS FOR EVERYONE OR NEARLY: EVERYONE, ANONYMOUS,
+# AUTHENTICATED USERS, INTERACTIVE, NETWORK, USERS, GUESTS, DOMAIN USERS AND
+# DOMAIN GUESTS. WINDOWS GIVES "EVERYONE: FULL CONTROL" ON EVERY NEW SHARE,
+# SO THE FOLDER IS NEVER OPENED TO THEM THIS WAY.
+*/
+static int
+	LOCALFUNCTION__SHARE_BROAD(PSID SID)
+{
+	static const char *BROAD[] = { "S-1-1-0",      "S-1-5-7", "S-1-5-11",
+								   "S-1-5-4",      "S-1-5-2", "S-1-5-32-545",
+								   "S-1-5-32-546", NULL };
+	char	*TEXT;
+	size_t	LENGTH;
+	int		INDEX;
+	int		RESULT;
+
+	TEXT = SID_TO_TEXT(SID);
+
+	if (TEXT == NULL)
+		return (1);
+
+	RESULT = 0;
+
+	for (INDEX = 0; BROAD[INDEX] != NULL; INDEX++)
+		if (strcmp(TEXT, BROAD[INDEX]) == 0)
+			RESULT = 1;
+
+	LENGTH = strlen(TEXT);
+
+	if (
+		(strncmp(TEXT, "S-1-5-21-", 9) == 0) &&
+		(LENGTH > 4) &&
+		(
+			(strcmp(TEXT + LENGTH - 4, "-513") == 0) ||
+			(strcmp(TEXT + LENGTH - 4, "-514") == 0)
+		)
+	)
+		RESULT = 1;
+
+	free(TEXT);
+	return (RESULT);
+}
+
+/*
+# "folder" IN A REPLY: THE SAME PERMISSION ON THE SHARED FOLDER ITSELF, SO
+# THE PERSON CAN REALLY USE WHAT THE SHARE LETS THEM IN TO. "added", "had"
+# (ALREADY ENOUGH), "broad" (NOT FOR EVERYONE-LIKE GROUPS) OR "failed" WITH
+# "folder_error".
+*/
+static void
+	LOCALFUNCTION__SHARE_FOLDER(
+		S_JSON *REPLY,
+		const WCHAR *PATH,
+		PSID SID,
+		const char *RIGHTS
+	)
+{
+	char	WHY[512];
+	DWORD	STATUS;
+	int		CHANGED;
+
+	JSON_KEY(REPLY, "folder");
+
+	if (LOCALFUNCTION__SHARE_BROAD(SID))
+	{
+		JSON_STRING(REPLY, "broad");
+		return ;
+	}
+
+	STATUS = ACL_GRANT(
+		PATH,
+		SID,
+		LOCALFUNCTION__SHARE_FOLDER_MASK(RIGHTS),
+		&CHANGED
+	);
+
+	if (STATUS != ERROR_SUCCESS)
+	{
+		ERROR_TEXT(STATUS, WHY, sizeof(WHY));
+		JSON_STRING(REPLY, "failed");
+		JSON_KEY(REPLY, "folder_error");
+		JSON_STRING(REPLY, WHY);
+		return ;
+	}
+
+	if (CHANGED)
+		JSON_STRING(REPLY, "added");
+	else
+		JSON_STRING(REPLY, "had");
 }
 
 static const char *
@@ -368,7 +489,10 @@ static int
 	return (0);
 }
 
-/* ARGS: path, name, sid, rights ("full"/"change"/"read"), encrypt, remark */
+/*
+# ARGS: path, name, sid, rights ("full"/"change"/"read"), encrypt, remark,
+# folder (THE SAME PERMISSION ON THE FOLDER TOO). -> {"folder":...}
+*/
 static int
 	CMD_SHARES_CREATE(wv_value *ARGS, S_JSON *REPLY, char *ERR, size_t ERR_SIZE)
 {
@@ -462,7 +586,17 @@ static int
 		}
 	}
 
-	JSON_BOOL(REPLY, 1);
+	JSON_OBJECT_BEGIN(REPLY);
+
+	if (ARG_BOOL(ARGS, "folder", 0))
+		LOCALFUNCTION__SHARE_FOLDER(
+			REPLY,
+			PATH,
+			SID,
+			ARG_STRING(ARGS, "rights")
+		);
+
+	JSON_OBJECT_END(REPLY);
 LOCALLABEL__DONE:
 	free(SD);
 
@@ -478,7 +612,11 @@ LOCALLABEL__DONE:
 	return (RESULT);
 }
 
-/* ARGS: name, sid, rights ("full"/"change"/"read", or null to remove) */
+/*
+# ARGS: name, sid, rights ("full"/"change"/"read", or null to remove),
+# folder (GIVE THE SAME ON THE FOLDER TOO: ONLY EVER MORE, SO TAKING AWAY
+# OR LOWERING ON THE SHARE LEAVES THE FOLDER AS IT IS). -> {"folder":...}
+*/
 static int
 	CMD_SHARES_ACCESS(wv_value *ARGS, S_JSON *REPLY, char *ERR, size_t ERR_SIZE)
 {
@@ -584,7 +722,20 @@ static int
 		goto LOCALLABEL__DONE;
 	}
 
-	JSON_BOOL(REPLY, 1);
+	JSON_OBJECT_BEGIN(REPLY);
+
+	if (
+		ARG_BOOL(ARGS, "folder", 0) &&
+		(LOCALFUNCTION__SHARE_MASK(ARG_STRING(ARGS, "rights")) != 0)
+	)
+		LOCALFUNCTION__SHARE_FOLDER(
+			REPLY,
+			CURRENT->shi502_path,
+			SID,
+			ARG_STRING(ARGS, "rights")
+		);
+
+	JSON_OBJECT_END(REPLY);
 LOCALLABEL__DONE:
 	free(SD);
 

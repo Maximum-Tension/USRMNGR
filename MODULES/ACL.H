@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/09 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -129,6 +129,8 @@
  * 	PROG_INVOKE_SETTING,
  * 	PVOID
  * );
+ * DWORD	SetEntriesInAclW(ULONG, PEXPLICIT_ACCESSW, PACL, PACL *);
+ * VOID		BuildTrusteeWithSidW(PTRUSTEEW, PSID);
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
@@ -1145,6 +1147,82 @@ LOCALLABEL__DONE:
 
 	free(PATH);
 	return (RESULT);
+}
+
+/*
+# GIVES SID AT LEAST MASK ON A FOLDER, FOR IT, ITS SUBFOLDERS AND FILES (THE
+# PERMISSIONS TAB'S "ALL"). AN ALLOW ENTRY THAT ALREADY HAS ALL OF MASK FOR
+# ALL OF THAT (OR NO DACL: EVERYONE HAS EVERYTHING) LEAVES THE FOLDER AS IT
+# IS. OTHERWISE WINDOWS ADDS MASK TO SID'S OWN ENTRY (GRANT_ACCESS): NEVER
+# LESS THAN BEFORE, NEVER A DENY TAKEN AWAY. THE OLD PERMISSIONS GO ON THE
+# UNDO LIST LIKE ANY OTHER CHANGE. *CHANGED: 1 WHEN THE FOLDER CHANGED.
+# 0 OR A WINDOWS ERROR.
+*/
+static DWORD
+	ACL_GRANT(const WCHAR *PATH, PSID SID, DWORD MASK, int *CHANGED)
+{
+	EXPLICIT_ACCESSW		ACCESS;
+	PSECURITY_DESCRIPTOR	SD;
+	ACCESS_ALLOWED_ACE		*ACE;
+	PSID					OWNER;
+	PACL					DACL;
+	PACL					NEW;
+	DWORD					STATUS;
+	DWORD					INDEX;
+	BYTE					ALL;
+	int						HAS;
+
+	*CHANGED = 0;
+	STATUS = LOCALFUNCTION__ACL_READ(PATH, &SD, &OWNER, &DACL);
+
+	if (STATUS != ERROR_SUCCESS)
+		return (STATUS);
+
+	ALL = LOCALMACRO__CI | LOCALMACRO__OI;
+	HAS = (DACL == NULL);
+
+	for (INDEX = 0; (DACL != NULL) && (INDEX < DACL->AceCount) && !HAS; INDEX++)
+	{
+		if (
+			!GetAce(DACL, INDEX, (LPVOID *)&ACE) ||
+			(ACE->Header.AceType != ACCESS_ALLOWED_ACE_TYPE) ||
+			!EqualSid(SID, (PSID)&ACE->SidStart)
+		)
+			continue ;
+
+		HAS = ((ACL_MAP_GENERIC(ACE->Mask) & MASK) == MASK) &&
+			((ACE->Header.AceFlags & ALL) == ALL) &&
+			!(ACE->Header.AceFlags & LOCALMACRO__IO);
+	}
+
+	NEW = NULL;
+
+	if (!HAS)
+	{
+		memset(&ACCESS, 0, sizeof(ACCESS));
+		ACCESS.grfAccessPermissions = MASK;
+		ACCESS.grfAccessMode = GRANT_ACCESS;
+		ACCESS.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+		BuildTrusteeWithSidW(&ACCESS.Trustee, SID);
+		STATUS = SetEntriesInAclW(1, &ACCESS, DACL, &NEW);
+	}
+
+	if (!HAS && (STATUS == ERROR_SUCCESS))
+	{
+		LOCALFUNCTION__ACL_BACKUP_PUSH(PATH, SD);
+		STATUS = LOCALFUNCTION__ACL_WRITE(PATH, NEW, -1);
+
+		if (STATUS == ERROR_SUCCESS)
+			*CHANGED = 1;
+	}
+
+	if (NEW != NULL)
+		LocalFree(NEW);
+
+	if (SD != NULL)
+		LocalFree(SD);
+
+	return (STATUS);
 }
 
 /*
