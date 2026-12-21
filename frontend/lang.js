@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/16 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -69,6 +69,7 @@ const	lang_table = {
 		 43: "Mail",
 		 44: "Logs",
 		 45: "Computer",
+		 46: "Working…",
 
 		100: "New user…",
 		101: "Properties…",
@@ -244,6 +245,7 @@ const	lang_table = {
 		541: "Stopped sharing {0}",
 		542: "{0} stands for everyone, so it was not given permission on the folder. Use the Permissions tab if you mean it.",
 		543: "The share changed, but the folder permission could not be given: {0}",
+		544: "Giving the permission on the folder… every file in it gets it too, which takes a while on a big folder.",
 
 		600: "Appearance",
 		601: "Glass behind the window frame",
@@ -785,6 +787,7 @@ const	lang_table = {
 		 43: "E-posta",
 		 44: "Kayıtlar",
 		 45: "Bilgisayar",
+		 46: "Çalışıyor…",
 
 		100: "Yeni kullanıcı…",
 		101: "Özellikler…",
@@ -960,6 +963,7 @@ const	lang_table = {
 		541: "{0} paylaşımı durduruldu",
 		542: "{0} herkes demek, bu yüzden klasörde izin verilmedi. Gerçekten istiyorsanız İzinler sekmesini kullanın.",
 		543: "Paylaşım değişti ama klasör izni verilemedi: {0}",
+		544: "Klasörde izin veriliyor… içindeki her dosya da alıyor, büyük bir klasörde bu biraz sürer.",
 
 		600: "Görünüm",
 		601: "Pencere çerçevesinin arkasında cam",

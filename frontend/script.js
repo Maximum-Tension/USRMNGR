@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/11/27 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/14 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/16 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -262,12 +262,34 @@ async function
 	return (res);
 }
 
-/* A COMMAND WHOSE ERROR GETS A MESSAGE BOX */
+/*
+** A COMMAND WHOSE ERROR GETS A MESSAGE BOX. ONE THAT TAKES LONGER THAN
+** HALF A SECOND SAYS SO (busy_text, OR "WORKING…") WITH A BUSY CURSOR: A
+** FOLDER'S PERMISSIONS GO DOWN TO EVERY FILE IN IT, WHICH TAKES MINUTES ON
+** A BIG ONE.
+*/
 async function
-	run(command, args, done_text)
+	run(command, args, done_text, busy_text)
 {
-	const	res = await call(command, args);
+	const	timer = setTimeout(
+		function()
+		{
+			say(busy_text || lang_text(46));
+			html.classList.add("busy");
+		},
+		500
+	);
+	var		res;
 
+	try
+	{
+		res = await call(command, args);
+	}
+	finally
+	{
+		clearTimeout(timer);
+		html.classList.remove("busy");
+	}
 	if (!res.ok)
 	{
 		say(res.error, true);
@@ -5520,19 +5542,34 @@ async function
 	var		add_rights;
 	var		add_folder;
 
+	var		busy = false;
+
+	/* ONE CHANGE AT A TIME: A CLICK WHILE ONE RUNS IS LEFT OUT */
 	async function
 		change(sid, rights)
 	{
 		const	folder = !!rights && add_folder.checked;
-		const	res = await run("shares.access", { name: share.name, sid: sid, rights: rights, folder: folder }, lang_text(532));
+		var		res;
 
-		if (res.ok && folder)
-			await folder_result(res.data, sid);
+		if (busy)
+			return ;
 
-		if (res.ok)
+		busy = true;
+		try
 		{
-			await load_shares();
-			share = find_share(share.name) || share;
+			res = await run("shares.access", { name: share.name, sid: sid, rights: rights, folder: folder }, lang_text(532), folder ? lang_text(544) : "");
+			if (res.ok && folder)
+				await folder_result(res.data, sid);
+
+			if (res.ok)
+			{
+				await load_shares();
+				share = find_share(share.name) || share;
+			}
+		}
+		finally
+		{
+			busy = false;
 			fill();
 		}
 	}
